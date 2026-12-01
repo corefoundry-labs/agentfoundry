@@ -1,0 +1,532 @@
+{
+  "schema": 1,
+  "skills": [
+    {
+      "id": "frontend-design",
+      "name": "frontend-design",
+      "origin": "upstream-reviewed",
+      "repository": "https://github.com/anthropics/claude-plugins-official",
+      "revision": "d9e78ca5fbf5333a08959c6a0f0ae8cdda83c938",
+      "sha256": "cf5fcb2392ecd2396c5eeae53602195a776e76ab8017292496e849b00fa548fe",
+      "license": "Apache-2.0",
+      "compatibility": [
+        "codex"
+      ],
+      "dependencies": [],
+      "status": "approved",
+      "activation": "manual",
+      "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
+      "evidence": "The identical installed Claude plugin is reused; the pilot copy is Codex-only."
+    },
+    {
+      "id": "impeccable",
+      "name": "impeccable",
+      "origin": "upstream",
+      "repository": "https://github.com/pbakaus/impeccable",
+      "revision": "d0a9235405a0e7878f6dc674679806d580fd5d8e",
+      "sha256": null,
+      "license": "Apache-2.0",
+      "compatibility": [
+        "codex",
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "candidate",
+      "activation": "blocked",
+      "rollback": "No AgentFoundry installation exists.",
+      "evidence": "Upstream d0a9235405a0e7878f6dc674679806d580fd5d8e. Instructions rely on tools and bundled executable scripts; no executable approval."
+    },
+    {
+      "id": "ui-ux-pro-max",
+      "name": "ui-ux-pro-max",
+      "origin": "local-installation",
+      "repository": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
+      "revision": "sha256:cfd0210796ae16ebe337d64b2b18d97797afe78944a828dd30fbf3081a0a5697",
+      "sha256": "cfd0210796ae16ebe337d64b2b18d97797afe78944a828dd30fbf3081a0a5697",
+      "license": null,
+      "compatibility": [
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "candidate",
+      "activation": "blocked",
+      "rollback": "No AgentFoundry installation exists.",
+      "evidence": "Existing Claude copy retained. Local tree differs from the pinned upstream; Python entry points, data updates and dependencies are unapproved for distribution."
+    },
+    {
+      "id": "emil-design-eng",
+      "name": "emil-design-eng",
+      "origin": "upstream-reviewed",
+      "repository": "https://github.com/emilkowalski/skills",
+      "revision": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "sha256": "f98a45e2b045b90620cf03f2dba94efc27c435223bf56a89fac99a687db6bbd3",
+      "license": "MIT",
+      "compatibility": [
+        "codex",
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "approved",
+      "activation": "manual",
+      "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
+      "evidence": "Markdown and MIT notice only; no bundled scripts or required tools."
+    },
+    {
+      "id": "web-design-guidelines",
+      "name": "web-design-guidelines",
+      "origin": "local-installation",
+      "repository": "https://github.com/vercel-labs/agent-skills",
+      "revision": "sha256:3694ab074d845f5ab004f5cb3e205980a7b723df79bced6661141a94b4a47589",
+      "sha256": "3694ab074d845f5ab004f5cb3e205980a7b723df79bced6661141a94b4a47589",
+      "license": null,
+      "compatibility": [
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "candidate",
+      "activation": "blocked",
+      "rollback": "No AgentFoundry installation exists.",
+      "evidence": "Existing Claude copy retained. Original pinned repository has no verified redistribution terms for the bundled guideline reference."
+    },
+    {
+      "id": "frontend-ui-engineering",
+      "name": "frontend-ui-engineering",
+      "origin": "upstream-reviewed",
+      "repository": "https://github.com/addyosmani/agent-skills",
+      "revision": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74",
+      "sha256": "f4ad8491782a2b9dc18f122463f8466ff5b7d1174fdf70657dc30734c1b82b44",
+      "license": "MIT",
+      "compatibility": [
+        "codex",
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "approved",
+      "activation": "manual",
+      "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
+      "evidence": "Reviewed Markdown adaptation; original executable/dependency workflow excluded. Reviewed for both agents."
+    },
+    {
+      "id": "figma-generate-design",
+      "name": "figma-generate-design",
+      "origin": "figma-plugin",
+      "repository": "https://github.com/openai/skills",
+      "revision": "plugin:22.0.0",
+      "sha256": "0f1d46ff71fbbb5f33e41a3fb18f7f56050f25d921b1d71c4af0b2e36adafc27",
+      "license": "LicenseRef-Figma-Developer-Terms",
+      "compatibility": [
+        "codex"
+      ],
+      "dependencies": [],
+      "status": "candidate",
+      "activation": "blocked",
+      "rollback": "No AgentFoundry installation exists.",
+      "evidence": "Official plugin bundle retained. Standalone use governed by Figma Developer Terms. Connector identity probe was rate-limited; file-level activation unverified."
+    },
+    {
+      "id": "figma-implement-design",
+      "name": "figma-implement-design",
+      "origin": "upstream",
+      "repository": "https://github.com/openai/skills",
+      "revision": "49f948faa9258a0c61caceaf225e179651397431",
+      "sha256": null,
+      "license": "LicenseRef-Figma-Developer-Terms",
+      "compatibility": [
+        "codex"
+      ],
+      "dependencies": [],
+      "status": "candidate",
+      "activation": "blocked",
+      "rollback": "No AgentFoundry installation exists.",
+      "evidence": "Official plugin bundle retained. Standalone use governed by Figma Developer Terms. Connector identity probe was rate-limited; file-level activation unverified."
+    },
+    {
+      "id": "playwright",
+      "name": "playwright",
+      "origin": "claude-plugin-mcp",
+      "repository": "https://github.com/microsoft/playwright-mcp",
+      "revision": "plugin:d9e78ca5fbf5",
+      "sha256": "b6fd7e9ccee1682af353854195516826da6970026b68c86ad800ff4d931d3250",
+      "license": null,
+      "compatibility": [
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "candidate",
+      "activation": "blocked",
+      "rollback": "No AgentFoundry installation exists.",
+      "evidence": "Claude MCP launcher uses @latest. Microsoft MCP is pinned separately; runtime installation and isolated browser permissions unapproved."
+    },
+    {
+      "id": "constraint-driven-development",
+      "name": "constraint-driven-development",
+      "origin": "upstream-reviewed",
+      "repository": "https://github.com/addyosmani/agent-skills",
+      "revision": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74",
+      "sha256": "c2f9824b713b7e90280733aca6be9cc0f0bc419341a9747a87613c99eeab3edf",
+      "license": "MIT",
+      "compatibility": [
+        "codex",
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "approved",
+      "activation": "manual",
+      "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
+      "evidence": "Reviewed Markdown adaptation; original executable/dependency workflow excluded. Reviewed for both agents."
+    },
+    {
+      "id": "incremental-implementation",
+      "name": "incremental-implementation",
+      "origin": "upstream-reviewed",
+      "repository": "https://github.com/addyosmani/agent-skills",
+      "revision": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74",
+      "sha256": "b1e6f6b8b105da92294e5f9078d5438f77f21f4e2e62800dad3b467929035136",
+      "license": "MIT",
+      "compatibility": [
+        "codex",
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "approved",
+      "activation": "manual",
+      "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
+      "evidence": "Reviewed Markdown adaptation; original executable/dependency workflow excluded. Reviewed for both agents."
+    },
+    {
+      "id": "test-driven-development",
+      "name": "test-driven-development",
+      "origin": "upstream-reviewed",
+      "repository": "https://github.com/obra/superpowers",
+      "revision": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
+      "sha256": "1731ca3383d178e22b20964e8cf8a08b4e295f3c924b5e86a327688ecd1f9e9b",
+      "license": "MIT",
+      "compatibility": [
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "approved",
+      "activation": "manual",
+      "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
+      "evidence": "Immutable licensed Markdown and required Markdown references. Reuse Superpowers in Codex to avoid a second copy."
+    },
+    {
+      "id": "security-and-hardening",
+      "name": "security-and-hardening",
+      "origin": "upstream-reviewed",
+      "repository": "https://github.com/addyosmani/agent-skills",
+      "revision": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74",
+      "sha256": "95fd4b0cc3b4c41b26ff7f693ce876caef9aae7fce0e5178a0c894c80052994d",
+      "license": "MIT",
+      "compatibility": [
+        "codex",
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "approved",
+      "activation": "manual",
+      "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
+      "evidence": "Reviewed Markdown adaptation; original executable/dependency workflow excluded. Reviewed for both agents."
+    },
+    {
+      "id": "systematic-debugging",
+      "name": "systematic-debugging",
+      "origin": "upstream-reviewed",
+      "repository": "https://github.com/obra/superpowers",
+      "revision": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
+      "sha256": "f1e6328b0ff257284af9932f09ae11f2b5f565f94d76f4dfdb264548eb04cf54",
+      "license": "MIT",
+      "compatibility": [
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "approved",
+      "activation": "manual",
+      "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
+      "evidence": "Reviewed Markdown adaptation; original executable/dependency workflow excluded. Reuse Superpowers in Codex to avoid a second copy."
+    },
+    {
+      "id": "verification-before-completion",
+      "name": "verification-before-completion",
+      "origin": "upstream-reviewed",
+      "repository": "https://github.com/obra/superpowers",
+      "revision": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
+      "sha256": "c346d6157fefa1bbc8a185fa54ff7b58d8fdf2560866c5bf4406e56860625a6e",
+      "license": "MIT",
+      "compatibility": [
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "approved",
+      "activation": "manual",
+      "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
+      "evidence": "Immutable licensed Markdown and required Markdown references. Reuse Superpowers in Codex to avoid a second copy."
+    },
+    {
+      "id": "ce-simplify-code",
+      "name": "ce-simplify-code",
+      "origin": "upstream-reviewed",
+      "repository": "https://github.com/EveryInc/compound-engineering-plugin",
+      "revision": "fee989473c030702c76a8e3e9df69f06cf49fb85",
+      "sha256": "aae147676401ea19b2cb39fdc85a218c9fbd7aaafd643183ff42237fe0bc1a91",
+      "license": "MIT",
+      "compatibility": [
+        "codex",
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "approved",
+      "activation": "manual",
+      "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
+      "evidence": "Reviewed local Markdown adaptation. No companion agents, cross-model execution, commit or network dependency."
+    },
+    {
+      "id": "ce-code-review",
+      "name": "ce-code-review",
+      "origin": "upstream-reviewed",
+      "repository": "https://github.com/EveryInc/compound-engineering-plugin",
+      "revision": "fee989473c030702c76a8e3e9df69f06cf49fb85",
+      "sha256": "29a4cbb6d5a8beb973f954bde1bc185301d26c303378dcfcde4cabdc07b620de",
+      "license": "MIT",
+      "compatibility": [
+        "codex",
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "approved",
+      "activation": "manual",
+      "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
+      "evidence": "Reviewed local Markdown adaptation. No companion agents, cross-model execution, commit or network dependency."
+    },
+    {
+      "id": "context-engineering",
+      "name": "context-engineering",
+      "origin": "upstream-reviewed",
+      "repository": "https://github.com/addyosmani/agent-skills",
+      "revision": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74",
+      "sha256": "b664fce855cbd7c26ce721fb67f4f7ab21dab74b77ec9c12f0597f86184b514d",
+      "license": "MIT",
+      "compatibility": [
+        "codex",
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "approved",
+      "activation": "manual",
+      "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
+      "evidence": "Reviewed Markdown adaptation; original executable/dependency workflow excluded. Reviewed for both agents."
+    },
+    {
+      "id": "rtk",
+      "name": "RTK",
+      "origin": "upstream",
+      "repository": "https://github.com/rtk-ai/rtk",
+      "revision": "b3693b49c56ce2bf8d6529600a8a586345a6f226",
+      "sha256": null,
+      "license": "Apache-2.0",
+      "compatibility": [
+        "codex",
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "candidate",
+      "activation": "blocked",
+      "rollback": "No AgentFoundry installation exists.",
+      "evidence": "OSS v1.3.0 binary integration, separate from skill discovery; Windows and Linux release digests verified."
+    },
+    {
+      "id": "product-design-identity",
+      "name": "product-design-identity",
+      "origin": "agentfoundry",
+      "repository": ".",
+      "revision": "sha256:f22778dbe1aaeab5ca935c3ca253f51ab0999022926fec9e4ba428e9a3ef341c",
+      "sha256": "f22778dbe1aaeab5ca935c3ca253f51ab0999022926fec9e4ba428e9a3ef341c",
+      "license": "Apache-2.0",
+      "compatibility": [
+        "codex",
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "approved",
+      "activation": "on-demand",
+      "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
+      "evidence": "Versioned Markdown from the local AgentFoundry checkout."
+    },
+    {
+      "id": "corefoundry-design-system",
+      "name": "corefoundry-design-system",
+      "origin": "agentfoundry",
+      "repository": ".",
+      "revision": "sha256:2ab9bbee15e4ba6737e6335482cd917bc0c4d011782da27d9f0acf3237b9d637",
+      "sha256": "2ab9bbee15e4ba6737e6335482cd917bc0c4d011782da27d9f0acf3237b9d637",
+      "license": "Apache-2.0",
+      "compatibility": [
+        "codex",
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "approved",
+      "activation": "on-demand",
+      "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
+      "evidence": "Versioned Markdown from the local AgentFoundry checkout."
+    },
+    {
+      "id": "anti-generic-ui-review",
+      "name": "anti-generic-ui-review",
+      "origin": "agentfoundry",
+      "repository": ".",
+      "revision": "sha256:c313d1c4b4542c14dab1e7c55bd94a175e41b8dbb1313a5252caa3c276371d8a",
+      "sha256": "c313d1c4b4542c14dab1e7c55bd94a175e41b8dbb1313a5252caa3c276371d8a",
+      "license": "Apache-2.0",
+      "compatibility": [
+        "codex",
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "approved",
+      "activation": "on-demand",
+      "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
+      "evidence": "Versioned Markdown from the local AgentFoundry checkout."
+    },
+    {
+      "id": "token-efficient-engineering",
+      "name": "token-efficient-engineering",
+      "origin": "agentfoundry",
+      "repository": ".",
+      "revision": "sha256:fe68dc3e575cdd2afe89e61f12c2f4768fbeafe1fb6c6478373c39292d253d72",
+      "sha256": "fe68dc3e575cdd2afe89e61f12c2f4768fbeafe1fb6c6478373c39292d253d72",
+      "license": "Apache-2.0",
+      "compatibility": [
+        "codex",
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "approved",
+      "activation": "on-demand",
+      "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
+      "evidence": "Versioned Markdown from the local AgentFoundry checkout."
+    },
+    {
+      "id": "engineering-quality-gate",
+      "name": "engineering-quality-gate",
+      "origin": "agentfoundry",
+      "repository": ".",
+      "revision": "sha256:58f1af170ce762d76280a1276c8166582d256a88f757362a253a101250f13687",
+      "sha256": "58f1af170ce762d76280a1276c8166582d256a88f757362a253a101250f13687",
+      "license": "Apache-2.0",
+      "compatibility": [
+        "codex",
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "approved",
+      "activation": "on-demand",
+      "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
+      "evidence": "Versioned Markdown from the local AgentFoundry checkout."
+    },
+    {
+      "id": "multi-agent-handoff",
+      "name": "multi-agent-handoff",
+      "origin": "agentfoundry",
+      "repository": ".",
+      "revision": "sha256:6d08bf269f8a60af29e0bf1bc48729d15b32d43072d02904f0c895ff2d70ee20",
+      "sha256": "6d08bf269f8a60af29e0bf1bc48729d15b32d43072d02904f0c895ff2d70ee20",
+      "license": "Apache-2.0",
+      "compatibility": [
+        "codex",
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "approved",
+      "activation": "on-demand",
+      "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
+      "evidence": "Versioned Markdown from the local AgentFoundry checkout."
+    },
+    {
+      "id": "design-taste-frontend",
+      "name": "design-taste-frontend",
+      "origin": "upstream",
+      "repository": "https://github.com/Leonxlnx/taste-skill",
+      "revision": "952435f63acece7d2fcb4b4d3c1786c1c43603e0",
+      "sha256": null,
+      "license": "MIT",
+      "compatibility": [
+        "codex",
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "candidate",
+      "activation": "blocked",
+      "rollback": "No AgentFoundry installation exists.",
+      "evidence": "Upstream 952435f63acece7d2fcb4b4d3c1786c1c43603e0. The bundle contains Node scripts and assets requiring isolated review."
+    },
+    {
+      "id": "frontend-app-builder",
+      "name": "frontend-app-builder",
+      "origin": "unresolved",
+      "repository": "https://github.com/openai/plugins",
+      "revision": "981b02c0c44058b595f3b4180002c3ae3c806d40",
+      "sha256": null,
+      "license": null,
+      "compatibility": [],
+      "dependencies": [],
+      "status": "candidate",
+      "activation": "blocked",
+      "rollback": "No AgentFoundry installation exists.",
+      "evidence": "Pinned OpenAI plugin skill; image generation, browser tools and adjacent workflow dependencies require review."
+    },
+    {
+      "id": "playwright-interactive",
+      "name": "playwright-interactive",
+      "origin": "upstream",
+      "repository": "https://github.com/openai/skills",
+      "revision": "49f948faa9258a0c61caceaf225e179651397431",
+      "sha256": null,
+      "license": "Apache-2.0",
+      "compatibility": [
+        "codex"
+      ],
+      "dependencies": [],
+      "status": "candidate",
+      "activation": "blocked",
+      "rollback": "No AgentFoundry installation exists.",
+      "evidence": "Upstream 49f948faa9258a0c61caceaf225e179651397431. Upstream requires js_repl and disabling the Codex sandbox; blocked by pilot policy."
+    },
+    {
+      "id": "spec-driven-development",
+      "name": "spec-driven-development",
+      "origin": "upstream-reviewed",
+      "repository": "https://github.com/addyosmani/agent-skills",
+      "revision": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74",
+      "sha256": "0c2e80494c39957b18fa0f48a493b79ad1909454685321ca92ac45aedb3e9707",
+      "license": "MIT",
+      "compatibility": [
+        "codex",
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "approved",
+      "activation": "manual",
+      "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
+      "evidence": "Immutable licensed Markdown and required Markdown references. Reviewed for both agents."
+    },
+    {
+      "id": "adaptive-skill-routing",
+      "name": "adaptive-skill-routing",
+      "origin": "agentfoundry",
+      "repository": ".",
+      "revision": "sha256:4f3372b6edc5cca7ccc9cfd8ba782a185b14ebff68d9a1b6b66200344a8a578e",
+      "sha256": "4f3372b6edc5cca7ccc9cfd8ba782a185b14ebff68d9a1b6b66200344a8a578e",
+      "license": "Apache-2.0",
+      "compatibility": [
+        "codex",
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "approved",
+      "activation": "manual",
+      "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
+      "evidence": "Versioned Markdown from the local AgentFoundry checkout."
+    }
+  ]
+}

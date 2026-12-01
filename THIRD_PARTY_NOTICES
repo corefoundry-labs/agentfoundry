@@ -1,0 +1,22 @@
+AgentFoundry includes the following third-party Markdown skills. They retain
+their upstream licenses. Exact source revisions are in catalog/upstream.json.
+Each bundled directory under skills/ includes its original license.
+
+- Anthropic, Claude Plugins Official (Apache-2.0)
+  frontend-design. License in skills/frontend-design/LICENSE.txt.
+- Every, Compound Engineering Plugin (MIT)
+  ce-code-review and ce-simplify-code. Local Markdown adaptations.
+- Addy Osmani, Agent Skills (MIT)
+  constraint-driven-development, context-engineering, frontend-ui-engineering,
+  incremental-implementation, security-and-hardening, spec-driven-development.
+  Local Markdown adaptations.
+- Emil Kowalski, Skills (MIT)
+  emil-design-eng.
+- Jesse Vincent, Superpowers (MIT)
+  test-driven-development, verification-before-completion, and the local Markdown
+  adaptation of systematic-debugging.
+
+Optional external tools, client plugins, and catalog entries with candidate
+or blocked status are referenced by name. Their executables and skill content
+are outside this distribution. The optional RTK binary is independently
+distributed by RTK under Apache-2.0.

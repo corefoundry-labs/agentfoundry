@@ -1,0 +1,50 @@
+[
+  {
+    "id": "test-driven-development",
+    "agent": "codex",
+    "relative": ".codex/plugins/cache/openai-curated-remote/superpowers/7.0.1/skills/test-driven-development",
+    "kind": "skill"
+  },
+  {
+    "id": "systematic-debugging",
+    "agent": "codex",
+    "relative": ".codex/plugins/cache/openai-curated-remote/superpowers/7.0.1/skills/systematic-debugging",
+    "kind": "skill"
+  },
+  {
+    "id": "verification-before-completion",
+    "agent": "codex",
+    "relative": ".codex/plugins/cache/openai-curated-remote/superpowers/7.0.1/skills/verification-before-completion",
+    "kind": "skill"
+  },
+  {
+    "id": "figma-generate-design",
+    "agent": "codex",
+    "relative": ".codex/plugins/cache/openai-curated-remote/figma/22.0.0/skills/figma-generate-design",
+    "kind": "skill"
+  },
+  {
+    "id": "frontend-design",
+    "agent": "claude",
+    "relative": ".claude/plugins/cache/claude-plugins-official/frontend-design/1.1.1/skills/frontend-design",
+    "kind": "skill"
+  },
+  {
+    "id": "ui-ux-pro-max",
+    "agent": "claude",
+    "relative": ".claude/skills/ui-ux-pro-max",
+    "kind": "skill"
+  },
+  {
+    "id": "web-design-guidelines",
+    "agent": "claude",
+    "relative": ".claude/skills/web-design-guidelines",
+    "kind": "skill"
+  },
+  {
+    "id": "playwright",
+    "agent": "claude",
+    "relative": ".claude/plugins/cache/claude-plugins-official/playwright/d9e78ca5fbf5/.mcp.json",
+    "kind": "mcp-manifest"
+  }
+]

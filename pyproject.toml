@@ -1,0 +1,38 @@
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "agentfoundry"
+version = "1.1.1"
+description = "Local skill governance, routing and measurement for coding agents"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES"]
+dependencies = []
+
+[project.scripts]
+agentfoundry = "agentfoundry.cli:main"
+
+[dependency-groups]
+dev = ["hatchling==1.33.0", "pytest>=8,<10"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/agentfoundry"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"skills" = "agentfoundry/data/skills"
+"skills.lock.json" = "agentfoundry/data/skills.lock.json"
+"catalog/installations.json" = "agentfoundry/data/catalog/installations.json"
+"catalog/upstream.json" = "agentfoundry/data/catalog/upstream.json"
+
+[tool.hatch.build.targets.sdist]
+only-include = [
+  ".github/workflows/ci.yml", ".gitattributes", ".gitignore", "AGENTS.md", "CLAUDE.md",
+  "README.md", "LICENSE", "THIRD_PARTY_NOTICES", "CONTRIBUTING.md", "SECURITY.md",
+  "CHANGELOG.md", "pyproject.toml", "uv.lock", "src", "tests", "docs",
+  "skills", "skills.lock.json", "catalog", "tools/promote-global.py", "tools/rtk-windows.py",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

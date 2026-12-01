@@ -1,0 +1,173 @@
+{
+  "emil-design-eng": {
+    "repository": "https://github.com/emilkowalski/skills",
+    "revision": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+    "license": "MIT",
+    "source": "skills/emil-design-eng/SKILL.md",
+    "sha256": "cdbfe467e6c9a4940c3a19e795cecf1ba659378d7412e06c245c6ae49da47da6"
+  },
+  "frontend-ui-engineering": {
+    "repository": "https://github.com/addyosmani/agent-skills",
+    "revision": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74",
+    "license": "MIT",
+    "source": "skills/frontend-ui-engineering/SKILL.md",
+    "sha256": "f433fd2f53ed5310855e6c4135a0ba073818f2266e92f64b4ad561da046ff21a",
+    "distribution": "reviewed-markdown-adaptation"
+  },
+  "constraint-driven-development": {
+    "repository": "https://github.com/addyosmani/agent-skills",
+    "revision": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74",
+    "license": "MIT",
+    "source": "skills/constraint-driven-development/SKILL.md",
+    "sha256": "4b8934e4026745ae663dbe80150230f2bbcdbb3dec49a6fbcaef23e07f34b22a",
+    "distribution": "reviewed-markdown-adaptation"
+  },
+  "incremental-implementation": {
+    "repository": "https://github.com/addyosmani/agent-skills",
+    "revision": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74",
+    "license": "MIT",
+    "source": "skills/incremental-implementation/SKILL.md",
+    "sha256": "91364c5768309c0787a17f017de877cab40d199f1c2f320b007fc1f05188da72",
+    "distribution": "reviewed-markdown-adaptation"
+  },
+  "security-and-hardening": {
+    "repository": "https://github.com/addyosmani/agent-skills",
+    "revision": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74",
+    "license": "MIT",
+    "source": "skills/security-and-hardening/SKILL.md",
+    "sha256": "61eb8050566ffab5ab0f891c247cacae615f685b83f0d9e02283561761ea692b",
+    "distribution": "reviewed-markdown-adaptation"
+  },
+  "context-engineering": {
+    "repository": "https://github.com/addyosmani/agent-skills",
+    "revision": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74",
+    "license": "MIT",
+    "source": "skills/context-engineering/SKILL.md",
+    "sha256": "5ee2929d3aded01587aa24fc9907693c8820f87f807ea0c52a263af718b62d0b",
+    "distribution": "reviewed-markdown-adaptation"
+  },
+  "spec-driven-development": {
+    "repository": "https://github.com/addyosmani/agent-skills",
+    "revision": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74",
+    "license": "MIT",
+    "source": "skills/spec-driven-development/SKILL.md",
+    "sha256": "516eaa5fbe8b1dd2e3a675f0a4361443d3828c41aec04750ae4b3143bb4f82ed"
+  },
+  "web-design-guidelines": {
+    "repository": "https://github.com/vercel-labs/agent-skills",
+    "revision": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+    "license": null,
+    "source": "skills/web-design-guidelines/SKILL.md",
+    "sha256": "360b1240acfffa95e76373db9f837a1f28aba8f6d4c361e3d588be0eaefaa070"
+  },
+  "test-driven-development": {
+    "repository": "https://github.com/obra/superpowers",
+    "revision": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
+    "license": "MIT",
+    "source": "skills/test-driven-development/SKILL.md",
+    "sha256": "64b03fce4aee5a97a93160cea8111f3ba13a17b7c001db4bd5836d67fd10705d"
+  },
+  "systematic-debugging": {
+    "repository": "https://github.com/obra/superpowers",
+    "revision": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
+    "license": "MIT",
+    "source": "skills/systematic-debugging/SKILL.md",
+    "sha256": "51c6435d98c83c42c96ba7c35725a0b2c376cd487fb1a4e6bd0ddbe7e33ef202",
+    "distribution": "reviewed-markdown-adaptation"
+  },
+  "verification-before-completion": {
+    "repository": "https://github.com/obra/superpowers",
+    "revision": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
+    "license": "MIT",
+    "source": "skills/verification-before-completion/SKILL.md",
+    "sha256": "2befe7fc55bcadaa3d97dd9e8efeb633d2561c0ebe74c5a8b17c4d9e7e4520b3"
+  },
+  "ui-ux-pro-max": {
+    "repository": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
+    "revision": "8dcc92c1970fa40d204dcdcce42bda9862371501",
+    "license": "MIT",
+    "source": ".claude/skills/ui-ux-pro-max/SKILL.md",
+    "sha256": "39a82568d06b2555ad248afa7dfd035ed991c5d8bd23ae53460bf955da3af967"
+  },
+  "figma-generate-design": {
+    "repository": "https://github.com/openai/skills",
+    "revision": "49f948faa9258a0c61caceaf225e179651397431",
+    "license": "LicenseRef-Figma-Developer-Terms",
+    "source": "skills/.curated/figma-generate-design/SKILL.md",
+    "sha256": "45d2b97103bdeb31cb2744fca2c79bcefb659c88faca626bea30ec2f9342dcc9",
+    "license_sha256": "36bdad8e8a43a282ba3a5af4ac022d8b117c5826b8b473fe6a32622e83856ae3"
+  },
+  "figma-implement-design": {
+    "repository": "https://github.com/openai/skills",
+    "revision": "49f948faa9258a0c61caceaf225e179651397431",
+    "license": "LicenseRef-Figma-Developer-Terms",
+    "source": "skills/.curated/figma-implement-design/SKILL.md",
+    "sha256": "63f3d12d444547bbf68c10a12982b1f42e0f6e26fc074324564a13184d4b15ad",
+    "license_sha256": "36bdad8e8a43a282ba3a5af4ac022d8b117c5826b8b473fe6a32622e83856ae3"
+  },
+  "playwright-interactive": {
+    "repository": "https://github.com/openai/skills",
+    "revision": "49f948faa9258a0c61caceaf225e179651397431",
+    "license": "Apache-2.0",
+    "source": "skills/.curated/playwright-interactive/SKILL.md",
+    "sha256": "f6c1155d923e6ae3ccc12abfef2266f119f8e9546df2ddeee1f5eb369845a0a1"
+  },
+  "frontend-design": {
+    "repository": "https://github.com/anthropics/claude-plugins-official",
+    "revision": "d9e78ca5fbf5333a08959c6a0f0ae8cdda83c938",
+    "license": "Apache-2.0",
+    "source": "plugins/frontend-design/skills/frontend-design/SKILL.md",
+    "sha256": "d91970639e9f5c37682ac7ab60094d35f1c7c1f38d731bd56396563aee10c1d3"
+  },
+  "ce-code-review": {
+    "repository": "https://github.com/EveryInc/compound-engineering-plugin",
+    "revision": "fee989473c030702c76a8e3e9df69f06cf49fb85",
+    "license": "MIT",
+    "source": "skills/ce-code-review/SKILL.md",
+    "sha256": "8127ea5d9370db4971c5b0c0c120eb365f56c1bf3ecc316341aba01e7ef25037",
+    "distribution": "reviewed-local-markdown-adaptation"
+  },
+  "ce-simplify-code": {
+    "repository": "https://github.com/EveryInc/compound-engineering-plugin",
+    "revision": "fee989473c030702c76a8e3e9df69f06cf49fb85",
+    "license": "MIT",
+    "source": "skills/ce-simplify-code/SKILL.md",
+    "sha256": "f9bdfce4964c81399f1a848580d49d44a23bde0785391a6d7fd60bc8a4425709",
+    "distribution": "reviewed-local-markdown-adaptation"
+  },
+  "design-taste-frontend": {
+    "repository": "https://github.com/Leonxlnx/taste-skill",
+    "revision": "952435f63acece7d2fcb4b4d3c1786c1c43603e0",
+    "license": "MIT",
+    "source": "skills/taste-skill/SKILL.md",
+    "sha256": "0c7a5852a5217be79cab422c6d58329b776f0c25bd6da8a7a01707ce75be6206"
+  },
+  "impeccable": {
+    "repository": "https://github.com/pbakaus/impeccable",
+    "revision": "d0a9235405a0e7878f6dc674679806d580fd5d8e",
+    "license": "Apache-2.0",
+    "source": ".agent/skills/impeccable/SKILL.md",
+    "sha256": "18e3f1f02b17600475a64a381ab2c9741f9cf772afc848edb01c104a92406071"
+  },
+  "rtk": {
+    "repository": "https://github.com/rtk-ai/rtk",
+    "revision": "b3693b49c56ce2bf8d6529600a8a586345a6f226",
+    "license": "Apache-2.0",
+    "source": "releases/tag/v1.3.0",
+    "sha256": "e24a74d05cc66fe7e4eaa31421198314bbb68ad434570141808c58ee2bf4035a"
+  },
+  "playwright": {
+    "repository": "https://github.com/microsoft/playwright-mcp",
+    "revision": "5acc195d2e4ebb9283d3465e765082bbb7a6544c",
+    "license": "Apache-2.0",
+    "source": "package.json",
+    "sha256": null
+  },
+  "frontend-app-builder": {
+    "repository": "https://github.com/openai/plugins",
+    "revision": "981b02c0c44058b595f3b4180002c3ae3c806d40",
+    "license": null,
+    "source": "plugins/build-web-apps/skills/frontend-app-builder/SKILL.md",
+    "sha256": "9273de02827b29534be28fb2b37154c1571ac38b4e20d3ef5482b7e22af67394"
+  }
+}

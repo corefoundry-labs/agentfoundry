@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    env:
+      SOURCE_DATE_EPOCH: '1767225600'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@eac588ad8def6316056a12d4907a9d4d84ff7a3b # v7.3.0
+        with:
+          version: '0.12.7'
+          enable-cache: false
+      - run: uv sync --locked --python 3.12.10
+      - run: uv run --locked pytest -q -rs
+      - run: uv run --locked uv build --no-sources --no-build-isolation
+      - run: uv run --no-project --python 3.12.10 --with ./dist/agentfoundry-1.1.1-py3-none-any.whl agentfoundry --version
+      - run: uv run --no-project --python 3.12.10 --with ./dist/agentfoundry-1.1.1-py3-none-any.whl agentfoundry route review --agent codex --complexity medium --risk low

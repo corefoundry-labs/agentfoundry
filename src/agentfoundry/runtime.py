@@ -1,0 +1,266 @@
+"""Local AUTO routing and adapters for native lifecycle hook input."""
+import json
+import os
+import sqlite3
+import time
+from pathlib import Path
+
+from . import auto, runtime_config, runtime_rtk, telemetry
+from .adapters import AGENTS, discovery_dirs
+from .filesystem import safe_path, snapshot
+from .guardian import present
+from .project import project_profile
+from .registry import Registry
+from .router import route
+
+MAX_INPUT = 512 * 1024
+TURN_FIELDS = {"codex": "turn_id", "claude": "prompt_id"}
+TURNS = """CREATE TABLE IF NOT EXISTS runtime_turns (
+ agent TEXT NOT NULL, session TEXT NOT NULL, turn TEXT NOT NULL, project TEXT NOT NULL,
+ profile TEXT, recommended TEXT NOT NULL, verification TEXT, context TEXT,
+ router_calls INTEGER NOT NULL, started_ms INTEGER NOT NULL, duration_ms INTEGER,
+ PRIMARY KEY(agent, session, turn)
+)"""
+
+
+def available_skills(agent: str, root: Path | None, home: Path, catalog: Registry,
+                     identifiers: list[str]) -> set[str]:
+    if root is None:
+        local = ()
+    else:
+        local = discovery_dirs(root, agent, "project")
+    global_dirs = discovery_dirs(home, agent, "global")
+    available = set()
+    for identifier in identifiers:
+        for base in (*local, *global_dirs):
+            target = base / identifier
+            try:
+                safe_path(target, allow_missing=True)
+                if not present(target):
+                    continue
+                found = snapshot(target)
+                if not found.executable and found.digest == catalog.get(identifier).sha256:
+                    available.add(identifier)
+            except (OSError, ValueError):
+                pass
+            # A higher-priority copy can shadow a matching global copy.
+            break
+    return available
+
+
+def explain(prompt: str, cwd: Path, agent: str, home: Path, *, profile: str = "AUTO",
+            cache=None) -> dict:
+    classification = auto.classify(prompt)
+    root, stack = auto.detect(cwd, cache)
+    result = {"mode": profile, "project": str(root) if root else None, "stack": stack,
+              "classification": classification, "route": None, "available_skills": [], "warnings": []}
+    if classification["task"] is None:
+        return result
+    warnings = result["warnings"]
+    preference = None if profile == "AUTO" else profile
+    trivial = classification["trivial"]
+    if preference is None:
+        try:
+            preference = project_profile(root)
+        except (OSError, ValueError, RecursionError):
+            warnings.append("Project receipt unavailable. Using default routing without the trivial shortcut.")
+            trivial = False
+    catalog = None
+
+    def load_registry() -> Registry:
+        nonlocal catalog
+        catalog = Registry()
+        return catalog
+
+    report = route(classification["task"], classification["complexity"], classification["risk"], agent,
+                   design_system="corefoundry" if "CoreFoundry" in stack else None,
+                   trivial=trivial, preference=preference, load_registry=load_registry)
+    result["route"] = report
+    warnings.extend(report["warnings"])
+    if catalog is not None:
+        available = available_skills(agent, root, home, catalog, report["skills"])
+        for identifier in report["skills"]:
+            if identifier in available and all(dep in result["available_skills"]
+                                               for dep in catalog.get(identifier).dependencies):
+                result["available_skills"].append(identifier)
+        result["unavailable_skills"] = [identifier for identifier in report["skills"]
+                                        if identifier not in result["available_skills"]]
+    return result
+
+
+def _context(result: dict) -> str | None:
+    report = result["route"]
+    if report is None:
+        return None
+    classification = result["classification"]
+    selected = ", ".join(result["available_skills"]) or "none"
+    text = (f"AgentFoundry {report['profile']} | {classification['intent']} "
+            f"({classification['risk']} risk) | verification {report['verification']}: {report['checks']} "
+            f"| Skills to consider via the client's native mechanism: {selected}.")
+    unavailable = result.get("unavailable_skills", [])
+    degraded = list(dict.fromkeys([*unavailable, *(item["id"] for item in report["discarded"])]))
+    if report["degraded"] or degraded:
+        text += f" Degraded capabilities: {', '.join(degraded) or 'catalog'}."
+    if result["warnings"]:
+        text += " " + " ".join(result["warnings"])
+    if report["verification"] != "L0":
+        text += " Re-evaluate the route if scope or risk changes."
+    if result.get("rtk"):
+        text += " For Git status, diff or whitespace checks, use agentfoundry rtk <status|diff|check> (--raw for full output)."
+    return text
+
+
+def _output(context: str | None) -> dict:
+    return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": context}} if context else {}
+
+
+def _transcript(agent: str, home: Path, raw: object) -> Path | None:
+    if not isinstance(raw, str) or len(raw) > 4096:
+        return None
+    path = Path(raw)
+    base = runtime_config.client_dir(home, agent)
+    folders = ("sessions", "archived_sessions") if agent == "codex" else ("projects",)
+    if path.suffix != ".jsonl" or not any(path.is_relative_to(base / folder) for folder in folders):
+        return None
+    return safe_path(path) if present(safe_path(path, allow_missing=True)) else None
+
+
+def event(agent: str, data: dict, home: Path) -> dict:
+    if agent not in AGENTS or not isinstance(data.get("cwd"), str) or len(data["cwd"]) > 4096:
+        return {}
+    event_name = data.get("hook_event_name")
+    if event_name not in runtime_config.EVENTS:
+        return {}
+    cwd = safe_path(Path(data["cwd"]))
+    if not cwd.is_dir() or not runtime_config.project_enabled(home, cwd):
+        return {}
+    prompt = data.get("prompt")
+    if event_name == "UserPromptSubmit" and not isinstance(prompt, str):
+        return {}
+    session = telemetry.stable_id(data.get("session_id"))
+    turn = telemetry.stable_id(data.get(TURN_FIELDS[agent]))
+    if event_name == "UserPromptSubmit" and (session is None or turn is None):
+        return _output(_context(_guidance(prompt, cwd, agent, home)))
+    if event_name != "UserPromptSubmit" and session is None:
+        return {}
+
+    db = home / ".agentfoundry" / "metrics.sqlite"
+    try:
+        with telemetry.database(db, timeout=0.15) as conn:
+            for statement in telemetry.SCHEMA.split(";"):
+                if statement.strip():
+                    conn.execute(statement)
+            conn.execute(TURNS)
+            conn.execute("BEGIN IMMEDIATE")
+            salt = telemetry.metric_salt(conn)
+            alias = telemetry.observation_id(salt, agent, session)
+            turn_alias = telemetry.observation_id(salt, alias, turn) if turn else None
+            now = time.time_ns() // 1_000_000
+            if event_name == "UserPromptSubmit":
+                row = conn.execute("SELECT context FROM runtime_turns WHERE agent=? AND session=? AND turn=?",
+                                   (agent, alias, turn_alias)).fetchone()
+                if row is not None:
+                    return _output(row[0])
+                result = _guidance(prompt, cwd, agent, home, cache=conn)
+                report = result["route"]
+                context = _context(result)
+                root = Path(result["project"]) if result["project"] else cwd
+                conn.execute("INSERT INTO runtime_turns VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)",
+                             (agent, alias, turn_alias, telemetry.project_id(root, salt, resolve=False),
+                              report["profile"] if report else None, json.dumps(report["skills"] if report else []),
+                              report["verification"] if report else None, context, int(report is not None),
+                              now))
+                if report is not None:
+                    telemetry.save_times(conn, agent, alias, now, now)
+                return _output(context)
+            if event_name in {"Stop", "SessionEnd"}:
+                if turn_alias:
+                    conn.execute("UPDATE runtime_turns SET duration_ms=MAX(0, ?-started_ms) "
+                                 "WHERE agent=? AND session=? AND turn=? AND duration_ms IS NULL",
+                                 (now, agent, alias, turn_alias))
+                if transcript := _transcript(agent, home, data.get("transcript_path")):
+                    catalog = Registry()
+                    approved = {entry.id for entry in catalog.entries.values() if entry.status == "approved"}
+                    project = conn.execute("SELECT project FROM runtime_turns WHERE agent=? AND session=? "
+                                           "ORDER BY started_ms DESC LIMIT 1", (agent, alias)).fetchone()
+                    project_alias = project[0] if project else telemetry.project_id(cwd, salt, resolve=False)
+                    telemetry.collect_incremental(conn, agent, transcript, session, project_alias, salt, approved)
+                if event_name == "SessionEnd":
+                    conn.execute("UPDATE run_times SET finished_ms=? WHERE agent=? AND run_id=? "
+                                 "AND (finished_ms IS NULL OR finished_ms < last_seen_ms)",
+                                 (now, agent, alias))
+    except (OSError, ValueError, sqlite3.Error, RecursionError):
+        if event_name == "UserPromptSubmit":
+            return _output(_context(_guidance(prompt, cwd, agent, home)))
+    return {}
+
+
+def _guidance(prompt: str, cwd: Path, agent: str, home: Path, *, cache=None) -> dict:
+    result = explain(prompt, cwd, agent, home, cache=cache)
+    if result["route"] is not None and result["route"]["verification"] != "L0":
+        try:
+            result["rtk"] = safe_path(runtime_rtk.binary(home)).is_file()
+        except (OSError, ValueError):
+            pass
+    return result
+
+
+def metrics(path: Path, *, agent: str | None, session: str | None, project: Path | None,
+            model: str | None, by_turn: bool = False) -> list[dict]:
+    with telemetry.database(path, create=False, missing_ok=True) as conn:
+        if conn is None:
+            return []
+        tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "runtime_turns" not in tables:
+            return []
+        filters, params = ["t.router_calls > 0"], []
+        for column, value in (("agent", agent), ("session", session)):
+            if value is not None:
+                filters.append(f"t.{column}=?")
+                params.append(value)
+        if project is not None:
+            salt = conn.execute("SELECT key FROM metric_secret WHERE singleton=1").fetchone()
+            if salt is None:
+                return []
+            root, _ = auto.detect(project)
+            filters.append("t.project=?")
+            params.append(telemetry.project_id(root or project, salt[0], resolve=False))
+        if model is not None:
+            filters.append("EXISTS (SELECT 1 FROM runs r WHERE r.agent=t.agent AND r.run_id=t.session AND r.model=?)")
+            params.append(model)
+        where = " AND ".join(filters)
+        if by_turn:
+            rows = conn.execute("SELECT agent, session, turn, profile, verification, recommended, "
+                                f"started_ms, duration_ms FROM runtime_turns t WHERE {where} "
+                                "ORDER BY started_ms, agent, session, turn", params)
+            turns = []
+            for row in rows:
+                turn = dict(row)
+                start = turn.pop("started_ms")
+                duration = turn["duration_ms"]
+                turn["started_at"] = telemetry.utc_stamp(start)
+                turn["finished_at"] = telemetry.utc_stamp(start + duration) if duration is not None else None
+                turn["skills_recommended"] = json.loads(turn.pop("recommended"))
+                turns.append(turn)
+            return turns
+        groups = {}
+        rows = conn.execute("SELECT agent, session, profile, recommended, duration_ms FROM runtime_turns t WHERE "
+                            + where + " ORDER BY agent, profile", params)
+        for row in rows:
+            key = (row["agent"], row["profile"])
+            group = groups.setdefault(key, dict(agent=key[0], profile=key[1], router_calls=0, duration_ms=None,
+                                                 skills_recommended=set(), skills_observed=None, verification_results=None))
+            group["router_calls"] += 1
+            if row["duration_ms"] is not None:
+                group["duration_ms"] = (group["duration_ms"] or 0) + row["duration_ms"]
+            group["skills_recommended"].update(json.loads(row["recommended"]))
+            if row["agent"] == "claude" and "runtime_checkpoints" in tables:
+                entry = conn.execute("SELECT data FROM runtime_checkpoints WHERE agent=? AND session=?",
+                                     (row["agent"], row["session"])).fetchone()
+                if entry:
+                    group["skills_observed"] = (group["skills_observed"] or set()) | set(json.loads(entry[0])["observed"])
+        for group in groups.values():
+            group["skills_recommended"] = sorted(group["skills_recommended"])
+            if group["skills_observed"] is not None:
+                group["skills_observed"] = sorted(group["skills_observed"])
+        return list(groups.values())

@@ -1,0 +1,2 @@
+{"sessionId":"synthetic-claude","type":"assistant","message":{"id":"m1","model":"claude-example","usage":{"input_tokens":30,"cache_read_input_tokens":8,"cache_creation_input_tokens":2,"output_tokens":2},"content":[{"type":"text","text":"SECRET_SENTINEL"}]}}
+{"sessionId":"synthetic-claude","type":"assistant","message":{"id":"m1","model":"claude-example","usage":{"input_tokens":30,"cache_read_input_tokens":8,"cache_creation_input_tokens":2,"output_tokens":9},"content":[{"type":"tool_use","id":"tool-id","input":{"secret":"SECRET_SENTINEL"}}]}}

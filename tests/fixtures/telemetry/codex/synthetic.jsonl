@@ -1,0 +1,7 @@
+{"type":"session_meta","timestamp":"2026-01-01T00:00:00Z","payload":{"id":"synthetic-codex","cwd":"SECRET_SENTINEL"}}
+{"type":"turn_context","payload":{"model":"gpt-example"}}
+{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":9,"cached_input_tokens":2,"output_tokens":3,"reasoning_output_tokens":1}}}}
+{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":26,"cached_input_tokens":8,"output_tokens":10,"reasoning_output_tokens":5}}}}
+{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":26,"cached_input_tokens":8,"output_tokens":10,"reasoning_output_tokens":5}}}}
+{"type":"response_item","payload":{"type":"function_call","call_id":"tool-id","arguments":"SECRET_SENTINEL"}}
+{"type":"event_msg","payload":{"type":"task_complete","duration_ms":125}}
