@@ -1,4 +1,25 @@
-# AgentFoundry
+<p align="center">
+  <img src="assets/branding/agentfoundry-logo.svg" alt="AgentFoundry logo" width="128">
+</p>
+
+<h1 align="center">AgentFoundry</h1>
+
+<p align="center"><strong>Adaptive engineering infrastructure for AI coding agents.</strong></p>
+
+<p align="center">Local-first. Adaptive. Evidence-driven.</p>
+
+<p align="center">
+  <a href="https://github.com/corefoundry-labs/agentfoundry/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/corefoundry-labs/agentfoundry"></a>
+  <a href="LICENSE"><img alt="Apache-2.0 license" src="https://img.shields.io/badge/License-Apache--2.0-blue"></a>
+  <img alt="Python 3.12 or newer" src="https://img.shields.io/badge/Python-3.12%2B-blue">
+</p>
+
+<p align="center">
+  <a href="#install">Installation</a> ·
+  <a href="docs/integration.md">Integration</a> ·
+  <a href="docs/capabilities.md">Compatibility</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
 
 AgentFoundry is a local Python CLI that manages reviewed skills for Codex and
 Claude Code, recommends verification checks, and reports observed usage from

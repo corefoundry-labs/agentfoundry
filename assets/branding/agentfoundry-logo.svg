@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 86 86" role="img" aria-labelledby="title">
+  <title id="title">AgentFoundry</title>
+  <rect width="86" height="86" rx="12" fill="#17212c"/>
+  <g transform="translate(11 11)">
+    <path d="M32 5 56 19 56 45 32 59 8 45 8 19Z" stroke="#a9c9db" stroke-width="2.5" fill="none"/>
+    <path d="M32 17 45 40H19Z" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" fill="none"/>
+    <path d="M24 32h16M32 5v12M8 45l11-5M56 45l-11-5" stroke="#a9c9db" stroke-width="2" fill="none"/>
+    <circle cx="32" cy="17" r="3" fill="#e6aa72"/>
+    <circle cx="19" cy="40" r="3" fill="#e6aa72"/>
+    <circle cx="45" cy="40" r="3" fill="#e6aa72"/>
+  </g>
+</svg>
