@@ -1,6 +1,7 @@
 """Local AUTO routing and adapters for native lifecycle hook input."""
 import json
 import os
+import re
 import sqlite3
 import time
 from pathlib import Path
@@ -15,6 +16,10 @@ from .router import route
 
 MAX_INPUT = 512 * 1024
 TURN_FIELDS = {"codex": "turn_id", "claude": "prompt_id"}
+CLAUDE_TASK_HEADER = re.compile(
+    r"<task-notification>\s+<task-id>[^<>\r\n]+</task-id>\s+"
+    r"<tool-use-id>[^<>\r\n]+</tool-use-id>"
+)
 TURNS = """CREATE TABLE IF NOT EXISTS runtime_turns (
  agent TEXT NOT NULL, session TEXT NOT NULL, turn TEXT NOT NULL, project TEXT NOT NULL,
  profile TEXT, recommended TEXT NOT NULL, verification TEXT, context TEXT,
@@ -179,6 +184,12 @@ def event(agent: str, data: dict, home: Path) -> dict:
             now = time.time_ns() // 1_000_000
             if event_name == "UserPromptSubmit":
                 parent = data.get("agent_id") is None
+                if agent == "claude" and parent:
+                    # Background completions can reach this hook with a new prompt ID.
+                    # Suppress only AMR, since the text is not a trusted security signal.
+                    text = prompt.strip()
+                    parent = not (CLAUDE_TASK_HEADER.match(text) and text.endswith("</task-notification>")
+                                  and text.count("</task-notification>") == 1)
                 row = conn.execute("SELECT context FROM runtime_turns WHERE agent=? AND session=? AND turn=?",
                                    (agent, alias, turn_alias)).fetchone()
                 if row is not None:

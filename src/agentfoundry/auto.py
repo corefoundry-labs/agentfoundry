@@ -185,14 +185,38 @@ def classify(prompt: str, *, adaptive_operations: bool = False) -> dict:
     risk = "high" if high else "medium" if intent == "ambiguous" else "low"
     # These operation labels are for model selection. Preserve the existing task
     # and verification inputs used by Skill Router.
+    def requests(pattern: str) -> bool:
+        return _signal(text, r"(?:^|\b(?:and|then|y|luego)\b)\s*"
+                       r"(?:(?:please|por favor|can you|could you|puedes)\s+)?(?:" + pattern + r")\b")
+
     operation = None
     if adaptive_operations and not high:
+        architecture = has(r"architectur(?:e|al)|arquitectur(?:a|al)")
+        reading = has(
+            r"explore|explora\w*|inventory|inventaria\w*|map|mapea\w*|inspect|inspecciona\w*"
+            r"|read|lee|leer|extract\w*|extrae\w*|list|lista\w*|summari[sz]e|resume\w*"
+            r"|describe\w*|locate|localiza\w*|identify|identifica\w*"
+        )
         if re.fullmatch(r"\s*(?:git (?:status|diff(?: --check)?)|agentfoundry rtk (?:status|diff|check))\s*[.!]?\s*", text):
             operation = "mechanical check"
-        elif complexity == "high" and task == "general" and has(
-            r"explore|explora\w*|inventory|inventaria\w*|map|mapea\w*|inspect|inspecciona\w*"
-        ):
-            operation = "exploration"
+        elif architecture and requests(r"implement|implementa\w*|build|develop|desarrolla\w*"):
+            operation = "architectural implementation"
+        elif architecture and requests(r"design|redesign|disena\w*|redisena\w*|propose|propon\w*"):
+            operation = "architectural design"
+        elif architecture and (requests(r"review|revisa\w*") or (
+            requests(r"compare|evaluate|reason|assess|compara\w*|evalua\w*|razona\w*")
+            and has(r"trade[ -]?offs?|compromisos|alternatives?|alternativas?|failure modes|modos de fallo")
+        )):
+            operation = "architectural reasoning"
+        elif (task == "general" and (architecture or reading)
+              or architecture and requests(r"read|lee|leer|extract|extrae\w*")):
+            broad = has(
+                r"monorepo|end.to.end|cross.service"
+                r"|(?:entire|whole|full) (?:repository|repo|codebase)"
+                r"|todo el (?:repositorio|repo)|multiple (?:modules|packages|services|components)"
+                r"|multiples (?:modulos|paquetes|servicios|componentes)"
+            )
+            operation = "exploration" if broad else "bounded read"
         elif task in {"code", "bug"} and risk == "low" and has(
             r"self.contained|independent|isolated|autoconteni\w*|independiente|aislad\w*"
         ):

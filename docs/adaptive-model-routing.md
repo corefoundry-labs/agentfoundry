@@ -4,11 +4,13 @@
 
 AUTO clasifica el prompt y llama al Skill Router con su tarea, complejidad y riesgo.
 Adaptive Model Routing reutiliza ese resultado y conserva las comprobaciones L0–L4.
-Los comandos Git de inspección reconocidos usan herramientas locales. Las erratas se
-resuelven directamente. La exploración amplia y la revisión acotada pueden recomendar
-Reader o Reviewer. El trabajo de implementación independiente puede recomendar Worker
-o Builder. Architect se reserva para razonamiento complejo. Una decisión de riesgo alto
-puede recomendar ejecución directa con el nivel avanzado.
+Los comandos Git de inspección reconocidos usan herramientas locales. Las erratas y las
+lecturas acotadas se resuelven directamente. La exploración que indica un alcance amplio
+puede recomendar Reader y una revisión acotada puede recomendar Reviewer. El trabajo de
+implementación independiente puede recomendar Worker o Builder. El diseño arquitectónico
+complejo y la evaluación compleja de alternativas pueden recomendar Architect. La
+implementación arquitectónica se recomienda como ejecución directa. El nivel de
+verificación y las decisiones de riesgo alto conservan el piso de seguridad existente.
 
 El modo persiste por proyecto y cliente en el directorio de estado local de AgentFoundry.
 OFF es el valor inicial. SHADOW registra la decisión mediante AUTO y conserva la
@@ -130,6 +132,13 @@ pasado la verificación. Si falta un identificador de turno, queda vacío el ví
 con la recomendación. Las sumas del hijo se muestran por separado del resumen
 histórico. El registro usa campos permitidos y conserva la deduplicación de turnos
 y subagentes. Una métrica sin evidencia queda vacía.
+
+Claude Code puede enviar el resultado de un hijo en segundo plano a
+`UserPromptSubmit` con un identificador de turno nuevo. Los avisos de finalización
+con el formato `task-notification` conservan las comprobaciones normales de AUTO
+y quedan fuera de las recomendaciones adaptativas. Para comparar una recomendación
+con una invocación, usa la sesión y el turno que registra el hijo. Un turno sin
+observación permanece sin evidencia de invocación.
 
 En Codex `0.173.0-alpha.4.1`, `SubagentStart` y `SubagentStop` incluyen la
 sesión raíz compartida y el identificador del turno del hijo. El vínculo con

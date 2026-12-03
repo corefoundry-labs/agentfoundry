@@ -104,6 +104,19 @@ def test_cli_dry_run_uses_project_scope(workspace, monkeypatch, capsys):
     ("Fix this typo in README", "direct", None, None),
     ("git diff --check", "local", None, None),
     ("Map the monorepo", "delegate", "ECONOMY", "reader"),
+    ("Explore the architecture of the entire repository", "delegate", "ECONOMY", "reader"),
+    ("Explora la arquitectura de todo el repositorio sin hacer cambios", "delegate", "ECONOMY", "reader"),
+    ("Explore the repository architecture. Read app/main.py and app/router.py.", "direct", None, None),
+    ("Read app/main.py and list its imports", "direct", None, None),
+    ("Extract the architecture and entry point from app/main.py", "direct", None, None),
+    ("Read the architecture design described in app/main.py", "direct", None, None),
+    ("Read the implementation architecture from app/main.py", "direct", None, None),
+    ("Show the current architecture from app/main.py", "direct", None, None),
+    ("Lee la arquitectura descrita en app/main.py", "direct", None, None),
+    ("Design the cross-service architecture", "delegate", "ADVANCED", "architect"),
+    ("Implement the cross-service architecture", "direct", "ADVANCED", None),
+    ("Evaluate architectural trade-offs across multiple services", "delegate", "ADVANCED", "architect"),
+    ("Explore the production repository architecture and credentials", "direct", "ADVANCED", None),
     ("Review this code diff", "delegate", "ECONOMY", "reviewer"),
     ("Implement a feature", "direct", "STANDARD", None),
     ("Implement an isolated feature", "delegate", "STANDARD", "builder"),
@@ -121,6 +134,76 @@ def test_operation_policy(workspace, prompt, action, tier, role):
     assert (plan["action"], plan["tier"], plan["role"]) == (action, tier, role)
     assert plan["provider"] == "claude"
     assert plan["delegation_limit"] in (0, 1)
+
+
+@pytest.mark.parametrize("prompt, expected", [
+    ("Explore the architecture of the repository. Read only app/main.py and app/router.py.",
+     ("direct", None, None, "bounded_read", "L3")),
+    ("Explore the architecture across multiple services in the repository.",
+     ("delegate", "ECONOMY", "reader", "extensive_read", "L3")),
+    ("Design a cross-service architecture for the repository.",
+     ("delegate", "ADVANCED", "architect", "architectural_design", "L3")),
+    ("Compare architecture trade-offs across multiple services in the repository.",
+     ("delegate", "ADVANCED", "architect", "architectural_reasoning", "L3")),
+    ("Explore the architecture of the production repository.",
+     ("direct", "ADVANCED", None, "high_risk_or_verification", "L4")),
+])
+def test_semantic_routing_is_consistent_for_equivalent_provider_inputs(workspace, prompt, expected):
+    project, home = workspace
+    for agent in ("codex", "claude"):
+        baseline = runtime.explain(prompt, project, agent, home)["route"]
+        adaptive.configure(home, project, agent, "SHADOW", apply=True)
+        result = runtime.explain(prompt, project, agent, home)
+        assert result["route"] == baseline
+        plan = result["adaptive_model_routing"]
+        assert tuple(plan[key] for key in ("action", "tier", "role", "reason", "verification")) == expected
+
+
+@pytest.mark.parametrize("report", ["The entry point is app/main.py.", "The architecture starts in app/main.py."])
+def test_claude_completion_notification_does_not_route_again(workspace, monkeypatch, report):
+    project, home = workspace
+    monkeypatch.setattr(adaptive, "native_gate", lambda *_: None)
+    adaptive.configure(home, project, "claude", "NATIVE", apply=True)
+    # The Claude extension sends a new prompt_id for the background child's completion.
+    notification = (
+        "<task-notification>\n<task-id>child-fixture</task-id>\n"
+        "<tool-use-id>toolu_fixture</tool-use-id>\n<status>completed</status>\n"
+        f"<result>{report}</result>\n</task-notification>"
+    )
+    request = submit(project, "claude", "Explore the entire repository architecture", "human")
+    db = home / ".agentfoundry" / "metrics.sqlite"
+    assert "agentfoundry-amr-reader" in str(runtime.event("claude", request, home))
+    first = adaptive_metrics.rows(db)
+    assert len(first["recommendations"]) == 1 and first["subagents"] == []
+    callback = dict(request, prompt=notification, prompt_id="callback")
+    assert "Adaptive model routing" not in str(runtime.event("claude", callback, home))
+    runtime.event("claude", callback, home)
+    assert adaptive_metrics.rows(db) == first
+    composed = dict(callback, prompt=notification + "\nReview a production database migration.",
+                    prompt_id="human-with-notification")
+    runtime.event("claude", composed, home)
+    assert {row["verification"] for row in adaptive_metrics.rows(db)["recommendations"]} == {"L3", "L4"}
+
+
+def test_observed_claude_role_can_differ_from_recommendation(workspace, monkeypatch):
+    project, home = workspace
+    monkeypatch.setattr(adaptive, "native_gate", lambda *_: None)
+    adaptive.configure(home, project, "claude", "NATIVE", apply=True)
+    request = submit(project, "claude", "Design a cross-service architecture for the repository")
+    runtime.event("claude", request, home)
+    db = home / ".agentfoundry" / "metrics.sqlite"
+    initial = adaptive_metrics.rows(db)
+    assert initial["recommendations"][0]["role"] == "architect"
+    assert initial["subagents"] == []
+
+    payload = dict(request, agent_type="agentfoundry-amr-reader", agent_id="child-fixture")
+    for event in runtime_config.ADAPTIVE_EVENTS:
+        runtime.event("claude", dict(payload, hook_event_name=event), home)
+    after = adaptive_metrics.rows(db)
+    assert after["recommendations"] == initial["recommendations"]
+    observed, = after["subagents"]
+    assert (observed["role"], observed["turn"], observed["model_observed"], observed["outcome"]) == (
+        "reader", initial["recommendations"][0]["turn"], None, "finished_responding")
 
 
 def test_no_nested_or_unbound_recommendation(workspace, monkeypatch):

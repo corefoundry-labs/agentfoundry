@@ -278,8 +278,18 @@ def recommend(home: Path, project: Path, agent: str, classification: dict, route
         tier, reason = "ADVANCED", "high_risk_or_verification"
         if complexity == "high" and task in {"audit", "review"}:
             role = "architect"
-    elif complexity == "high" and operation == "exploration":
+    elif operation == "bounded read":
+        reason = "bounded_read"
+    elif operation == "exploration":
         role, reason = "reader", "extensive_read"
+    elif operation == "architectural implementation":
+        tier, reason = ("ADVANCED" if complexity == "high" else "STANDARD"), "architectural_implementation"
+    elif operation in {"architectural design", "architectural reasoning"}:
+        reason = operation.replace(" ", "_")
+        if complexity == "high":
+            role = "architect"
+        else:
+            tier = "STANDARD"
     elif complexity == "high":
         role, reason = "architect", "complex_reasoning"
     elif task == "review" and risk == "low":
