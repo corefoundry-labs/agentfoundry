@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from agentfoundry.project import initialize, project_status, rollback_project
+from agentfoundry.project import LEGACY_ROUTING_BLOCK, initialize, project_status, rollback_project
 from agentfoundry.registry import Registry
 from agentfoundry.router import route
 from agentfoundry.telemetry import collect, compare_runs, summary
@@ -43,6 +43,16 @@ def test_init_dry_run_is_read_only_and_apply_is_idempotent(tmp_path):
         assert result["agents"][agent]["discovery"] == "unverified"
     after = initialize(tmp_path, registry, apply=True)
     assert all(item["action"] == "unchanged" for items in after["agents"].values() for item in items)
+
+
+def test_init_preserves_existing_agentfoundry_routing(tmp_path):
+    instructions = tmp_path / "AGENTS.md"
+    instructions.write_text(LEGACY_ROUTING_BLOCK)
+    original = instructions.read_bytes()
+    registry = Registry(ROOT)
+    initialize(tmp_path, registry, apply=True)
+    assert project_status(tmp_path, registry)["instructions"]["codex_routing"]
+    assert instructions.read_bytes() == original
 
 
 def test_init_preserves_existing_instructions_and_preflights_both_agents(tmp_path):

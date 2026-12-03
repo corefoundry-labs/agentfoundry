@@ -14,6 +14,11 @@ from .router import PROFILES
 
 ROUTING_MARKER = "<!-- agentfoundry:project-routing -->"
 ROUTING_BLOCK = """<!-- agentfoundry:project-routing -->
+Use the native AgentFoundry AUTO guidance when the client provides it. Load each relevant
+recommended skill through the client. If guidance is unavailable, use the project
+instructions and apply all safety and verification requirements.
+"""
+LEGACY_ROUTING_BLOCK = """<!-- agentfoundry:project-routing -->
 For substantive work or review, run `agentfoundry route TASK --agent CLIENT --complexity LEVEL --risk LEVEL` once.
 Use task and client names from the CLI, and low/medium/high levels. Load each relevant recommended skill once.
 Skip routing for routine low-risk requests. If routing is unavailable, apply project checks and all safety controls.
@@ -33,7 +38,8 @@ def _instructions(root: Path) -> dict[str, str | None]:
 
 
 def _routed(text: str | None) -> bool:
-    return bool(text and ROUTING_BLOCK.strip() in text.replace("\r\n", "\n"))
+    normalized = (text or "").replace("\r\n", "\n")
+    return any(block.strip() in normalized for block in (ROUTING_BLOCK, LEGACY_ROUTING_BLOCK))
 
 
 def _includes_canonical(text: str | None) -> bool:

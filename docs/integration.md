@@ -59,6 +59,6 @@ The [external capability notes](capabilities.md) and [catalog](../catalog/upstre
 record pins and compatibility limits. Use the client's existing approval flow
 for external integrations.
 
-## Adaptive Model Routing pilot
+## Experimental Adaptive Model Routing
 
 For the experimental project-scoped feature, see [Adaptive Model Routing](adaptive-model-routing.md).
