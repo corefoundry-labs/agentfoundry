@@ -1,3 +1,4 @@
+import io
 import json
 import sqlite3
 import tomllib
@@ -225,7 +226,7 @@ def test_observations_are_separate_replay_safe_and_private(workspace, monkeypatc
     else:
         transcript = home / ".codex" / "sessions" / "child.jsonl"
         lines = [{"type": "session_meta", "payload": {"id": child}},
-                 {"type": "turn_context", "payload": {"model": "gpt-6-luna"}},
+                 {"type": "turn_context", "payload": {"model": "gpt-6-luna", "turn_id": request["turn_id"]}},
                  {"type": "event_msg", "payload": {"type": "token_count", "info": {
                      "total_token_usage": {"input_tokens": 7, "output_tokens": 3},
                      "last_token_usage": {"input_tokens": 99}}}}]
@@ -250,13 +251,78 @@ def test_observations_are_separate_replay_safe_and_private(workspace, monkeypatc
     runtime.event(agent, start, home)
     assert adaptive_metrics.rows(db) == once
     parent, observation = once["recommendations"][0], once["subagents"][0]
-    assert observation["turn"] == parent["turn"] and observation["session"] == parent["session"]
+    assert observation["turn"] == (parent["turn"] if agent == "claude" else None)
+    assert observation["session"] == parent["session"]
     assert (observation["model_observed"], observation["total_tokens"], observation["outcome"]) == (
         model, 10, "finished_responding")
     assert observation["duration_ms"] >= 0 and observation["child"] != child
     for private in (session, child, "raw-message-id", "PRIVATE_FIXTURE_TEXT", str(transcript)):
         assert private.encode() not in db.read_bytes()
     assert telemetry.summary(db, by="session")[0]["input_tokens"] == 42
+
+
+def test_codex_child_scoped_hooks_use_fork_metadata_without_attributing_parent_usage(
+        workspace, monkeypatch, capsys):
+    project, home = workspace
+    monkeypatch.setattr(adaptive, "native_gate", lambda *_: None)
+    monkeypatch.setattr("pathlib.Path.home", classmethod(lambda cls: home))
+    adaptive.configure(home, project, "codex", "NATIVE", apply=True)
+    parent = submit(project, turn="parent-turn")
+    child, child_turn = "private-child", "child-turn"
+    name = "agentfoundry-amr-reader"
+    transcript = home / ".codex" / "sessions" / "child.jsonl"
+    transcript.parent.mkdir(parents=True)
+
+    def usage(count):
+        return {"type": "event_msg", "payload": {"type": "token_count", "info": {
+            "total_token_usage": {"input_tokens": count, "output_tokens": 2}}}}
+
+    child_meta = {"id": child, "cwd": str(project), "source": {"subagent": {"thread_spawn": {
+        "parent_thread_id": parent["session_id"], "agent_role": name}}}}
+    lines = [{"type": "session_meta", "payload": child_meta},
+             {"type": "session_meta", "payload": {"id": parent["session_id"]}},
+             {"type": "turn_context", "payload": {"turn_id": parent["turn_id"], "model": "gpt-6.2-sol"}},
+             usage(100),
+             {"type": "event_msg", "payload": {"type": "task_started", "turn_id": child_turn}},
+             {"type": "turn_context", "payload": {"turn_id": child_turn, "model": "gpt-6-luna"}},
+             usage(8)]
+    transcript.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+    shared = dict(cwd=str(project), session_id=parent["session_id"], turn_id=child_turn, agent_id=child,
+                  agent_type=name, model="gpt-6-luna", permission_mode="bypassPermissions")
+    start = dict(shared, hook_event_name="SubagentStart", transcript_path=str(transcript))
+    stop = dict(shared, hook_event_name="SubagentStop", transcript_path=None,
+                agent_transcript_path=str(transcript), stop_hook_active=False,
+                last_assistant_message="PRIVATE_FIXTURE_TEXT")
+
+    def hook(payload):
+        monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(json.dumps(payload).encode())))
+        assert main(["runtime-hook", "codex"]) == 0
+        capsys.readouterr()
+
+    def rows():
+        assert main(["telemetry", "adaptive", "--agent", "codex"]) == 0
+        return json.loads(capsys.readouterr().out)
+
+    hook(dict(parent, model="gpt-6.2-sol", permission_mode="bypassPermissions", transcript_path=None))
+    hook(dict(start, session_id=child))
+    assert rows()["subagents"] == []
+    hook(start)
+    started = rows()["subagents"][0]
+    assert started["invoked_ms"] is not None and started["stopped_ms"] is None
+    hook(stop)
+    once = rows()
+    hook(start)
+    hook(stop)
+    assert rows() == once
+    observation = once["subagents"][0]
+    assert len(once["recommendations"]) == len(once["subagents"]) == 1
+    assert observation["session"] == once["recommendations"][0]["session"]
+    assert observation["turn"] is None
+    assert (observation["role"], observation["model_observed"], observation["total_tokens"],
+            observation["outcome"]) == ("reader", "gpt-6-luna", 10, "finished_responding")
+    db = home / ".agentfoundry" / "metrics.sqlite"
+    for private in (child, child_turn, parent["session_id"], str(transcript), "PRIVATE_FIXTURE_TEXT"):
+        assert private.encode() not in db.read_bytes()
 
 
 def test_adaptive_hook_removal_preserves_auto_and_foreign_hooks(workspace):

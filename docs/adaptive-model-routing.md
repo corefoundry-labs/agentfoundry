@@ -131,6 +131,23 @@ con la recomendación. Las sumas del hijo se muestran por separado del resumen
 histórico. El registro usa campos permitidos y conserva la deduplicación de turnos
 y subagentes. Una métrica sin evidencia queda vacía.
 
+En Codex `0.173.0-alpha.4.1`, `SubagentStart` y `SubagentStop` incluyen la
+sesión raíz compartida y el identificador del turno del hijo. El vínculo con
+el turno padre queda vacío porque el payload no lo identifica. Para extraer
+métricas de un transcript bifurcado, AgentFoundry valida la cabecera del hijo
+y toma los registros del turno que identifica el hook.
+
+Si ambas listas salen vacías en VS Code, consulta el transcript y los logs
+locales de la prueba existente. La metadata del hijo, su contexto de turno y
+`task_complete` permiten verificar la delegación, el modelo y la finalización
+fuera de SQLite. `/hooks` y `hooks/list` muestran el estado de configuración y
+confianza al consultarlos. Busca notificaciones `hook/completed` para comprobar
+el estado de ejecución y filas de la sesión para comprobar la persistencia.
+Esta versión de Codex no conserva esas notificaciones en el rollout.
+El adaptador omite el registro ante errores de IO o SQLite para que el turno
+pueda continuar. Conserva la evidencia del transcript por separado de las
+recomendaciones de AgentFoundry y de los eventos registrados por los hooks.
+
 Prepara un repositorio descartable con un solo archivo pequeño y un diff que
 contenga un defecto concreto, por ejemplo un caso límite de una función pura.
 Fija el mismo commit, diff, modelo y esfuerzo del padre, permisos, versión de

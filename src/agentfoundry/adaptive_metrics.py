@@ -48,12 +48,14 @@ def _child_transcript(home: Path, agent: str, data: dict, session: str, child: s
     return safe_path(path)
 
 
-def _observed_metrics(path: Path, agent: str, session: str, child: str) -> tuple[str | None, int | None]:
+def _observed_metrics(path: Path, agent: str, session: str, child: str,
+                      turn: str | None) -> tuple[str | None, int | None]:
     info = path.lstat()
     if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 4 * 1024 * 1024:
         return None, None
     run = telemetry.Run()
     matched = False
+    header = agent == "codex"
     complete = True
     with path.open("rb") as stream:
         if not os.path.samestat(info, os.fstat(stream.fileno())):
@@ -68,14 +70,27 @@ def _observed_metrics(path: Path, agent: str, session: str, child: str) -> tuple
             try:
                 item = telemetry.mapping(json.loads(line))
             except (ValueError, RecursionError):
+                if header:
+                    return None, None
                 continue
             if agent == "codex":
-                if item.get("type") == "session_meta":
-                    matched = telemetry.mapping(item.get("payload")).get("id") == child
-                if matched and item.get("type") in ("turn_context", "event_msg"):
-                    subtype = telemetry.mapping(item.get("payload")).get("type")
-                    if item.get("type") == "turn_context" or subtype == "token_count":
+                payload = telemetry.mapping(item.get("payload"))
+                kind = item.get("type")
+                subtype = payload.get("type")
+                if header:
+                    if kind != "session_meta" or payload.get("id") != child:
+                        return None, None
+                    header = False
+                    continue
+                # The child transcript can contain a copy of the parent's history.
+                if kind == "turn_context":
+                    matched = turn is not None and payload.get("turn_id") == turn
+                    if matched:
                         telemetry._codex(run, item, None)
+                elif kind == "event_msg" and subtype in {"task_started", "task_complete", "turn_aborted"}:
+                    matched = False
+                elif matched and kind == "event_msg" and subtype == "token_count":
+                    telemetry._codex(run, item, None)
             elif item.get("sessionId") == session and item.get("type") == "assistant":
                 telemetry._claude(run, item, None)
     model, *_ = run.record()
@@ -111,7 +126,7 @@ def observe(home: Path, project: Path, agent: str, data: dict, session: str, tur
         try:
             path = _child_transcript(home, agent, data, session, child)
             if path:
-                model, total = _observed_metrics(path, agent, session, child)
+                model, total = _observed_metrics(path, agent, session, child, turn)
         except (OSError, ValueError):
             pass
         if model is None and agent == "codex":
@@ -123,7 +138,8 @@ def observe(home: Path, project: Path, agent: str, data: dict, session: str, tur
         salt = telemetry.metric_salt(conn)
         parent = telemetry.observation_id(salt, agent, session)
         subagent = telemetry.observation_id(salt, parent, child)
-        turn_alias = telemetry.observation_id(salt, parent, turn) if turn else None
+        # Codex sends a shared root session ID and the child's turn ID.
+        turn_alias = telemetry.observation_id(salt, parent, turn) if turn and agent == "claude" else None
         project_alias = telemetry.project_id(project, salt, resolve=False)
         conn.execute(
             "INSERT INTO amr_observations VALUES (?,?,?,?,?,?,?,?,?,?,?,NULL,?) "
