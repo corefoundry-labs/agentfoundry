@@ -58,3 +58,7 @@ command. RTK is optional and its binaries are distributed upstream.
 The [external capability notes](capabilities.md) and [catalog](../catalog/upstream.json)
 record pins and compatibility limits. Use the client's existing approval flow
 for external integrations.
+
+## Adaptive Model Routing pilot
+
+For the experimental project-scoped feature, see [Adaptive Model Routing](adaptive-model-routing.md).

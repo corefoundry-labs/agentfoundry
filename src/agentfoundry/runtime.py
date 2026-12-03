@@ -5,7 +5,7 @@ import sqlite3
 import time
 from pathlib import Path
 
-from . import auto, runtime_config, runtime_rtk, telemetry
+from . import adaptive, adaptive_metrics, auto, runtime_config, runtime_rtk, telemetry
 from .adapters import AGENTS, discovery_dirs
 from .filesystem import safe_path, snapshot
 from .guardian import present
@@ -49,11 +49,12 @@ def available_skills(agent: str, root: Path | None, home: Path, catalog: Registr
 
 
 def explain(prompt: str, cwd: Path, agent: str, home: Path, *, profile: str = "AUTO",
-            cache=None) -> dict:
-    classification = auto.classify(prompt)
+            cache=None, include_adaptive: bool = True) -> dict:
+    classification = auto.classify(prompt, adaptive_operations=include_adaptive)
     root, stack = auto.detect(cwd, cache)
     result = {"mode": profile, "project": str(root) if root else None, "stack": stack,
-              "classification": classification, "route": None, "available_skills": [], "warnings": []}
+              "classification": {key: value for key, value in classification.items() if key != "operation"},
+              "route": None, "available_skills": [], "warnings": []}
     if classification["task"] is None:
         return result
     warnings = result["warnings"]
@@ -85,6 +86,13 @@ def explain(prompt: str, cwd: Path, agent: str, home: Path, *, profile: str = "A
                 result["available_skills"].append(identifier)
         result["unavailable_skills"] = [identifier for identifier in report["skills"]
                                         if identifier not in result["available_skills"]]
+    if include_adaptive:
+        try:
+            plan = adaptive.recommend(home, root or cwd, agent, classification, report, cwd=cwd)
+            if plan is not None:
+                result["adaptive_model_routing"] = plan
+        except (OSError, ValueError, RecursionError):
+            result["adaptive_model_routing_error"] = "Adaptive configuration unavailable"
     return result
 
 
@@ -114,6 +122,11 @@ def _output(context: str | None) -> dict:
     return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": context}} if context else {}
 
 
+def _with_model_context(base: str | None, plan: dict | None) -> dict:
+    guidance = adaptive.context(plan)
+    return _output(" ".join(part for part in (base, guidance) if part))
+
+
 def _transcript(agent: str, home: Path, raw: object) -> Path | None:
     if not isinstance(raw, str) or len(raw) > 4096:
         return None
@@ -129,7 +142,7 @@ def event(agent: str, data: dict, home: Path) -> dict:
     if agent not in AGENTS or not isinstance(data.get("cwd"), str) or len(data["cwd"]) > 4096:
         return {}
     event_name = data.get("hook_event_name")
-    if event_name not in runtime_config.EVENTS:
+    if event_name not in (*runtime_config.EVENTS, *runtime_config.ADAPTIVE_EVENTS):
         return {}
     cwd = safe_path(Path(data["cwd"]))
     if not cwd.is_dir() or not runtime_config.project_enabled(home, cwd):
@@ -139,8 +152,16 @@ def event(agent: str, data: dict, home: Path) -> dict:
         return {}
     session = telemetry.stable_id(data.get("session_id"))
     turn = telemetry.stable_id(data.get(TURN_FIELDS[agent]))
+    if event_name in runtime_config.ADAPTIVE_EVENTS:
+        if session is not None:
+            try:
+                root, _ = auto.detect(cwd)
+                adaptive_metrics.observe(home, root or cwd, agent, data, session, turn)
+            except (OSError, ValueError, sqlite3.Error, RecursionError):
+                pass
+        return {}
     if event_name == "UserPromptSubmit" and (session is None or turn is None):
-        return _output(_context(_guidance(prompt, cwd, agent, home)))
+        return _output(_context(_guidance(prompt, cwd, agent, home, include_adaptive=False)))
     if event_name != "UserPromptSubmit" and session is None:
         return {}
 
@@ -157,22 +178,27 @@ def event(agent: str, data: dict, home: Path) -> dict:
             turn_alias = telemetry.observation_id(salt, alias, turn) if turn else None
             now = time.time_ns() // 1_000_000
             if event_name == "UserPromptSubmit":
+                parent = data.get("agent_id") is None
                 row = conn.execute("SELECT context FROM runtime_turns WHERE agent=? AND session=? AND turn=?",
                                    (agent, alias, turn_alias)).fetchone()
                 if row is not None:
-                    return _output(row[0])
-                result = _guidance(prompt, cwd, agent, home, cache=conn)
+                    return _replay(conn, row[0], agent, alias, turn_alias, prompt, cwd, home) if parent else _output(row[0])
+                result = _guidance(prompt, cwd, agent, home, cache=conn, include_adaptive=parent)
                 report = result["route"]
                 context = _context(result)
                 root = Path(result["project"]) if result["project"] else cwd
+                project_alias = telemetry.project_id(root, salt, resolve=False)
                 conn.execute("INSERT INTO runtime_turns VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)",
-                             (agent, alias, turn_alias, telemetry.project_id(root, salt, resolve=False),
+                             (agent, alias, turn_alias, project_alias,
                               report["profile"] if report else None, json.dumps(report["skills"] if report else []),
                               report["verification"] if report else None, context, int(report is not None),
                               now))
                 if report is not None:
                     telemetry.save_times(conn, agent, alias, now, now)
-                return _output(context)
+                plan = result.get("adaptive_model_routing")
+                if plan is not None:
+                    adaptive_metrics.record(conn, agent, alias, turn_alias, project_alias, plan)
+                return _with_model_context(context, plan)
             if event_name in {"Stop", "SessionEnd"}:
                 if turn_alias:
                     conn.execute("UPDATE runtime_turns SET duration_ms=MAX(0, ?-started_ms) "
@@ -191,12 +217,26 @@ def event(agent: str, data: dict, home: Path) -> dict:
                                  (now, agent, alias))
     except (OSError, ValueError, sqlite3.Error, RecursionError):
         if event_name == "UserPromptSubmit":
-            return _output(_context(_guidance(prompt, cwd, agent, home)))
+            return _output(_context(_guidance(prompt, cwd, agent, home, include_adaptive=False)))
     return {}
 
 
-def _guidance(prompt: str, cwd: Path, agent: str, home: Path, *, cache=None) -> dict:
-    result = explain(prompt, cwd, agent, home, cache=cache)
+def _replay(conn, base, agent, session, turn, prompt, cwd, home) -> dict:
+    table = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='amr_recommendations'").fetchone()
+    if table:
+        saved = conn.execute("SELECT mode, action, role, model, effort, reason, verification FROM amr_recommendations "
+                             "WHERE agent=? AND session=? AND turn=?",
+                             (agent, session, turn)).fetchone()
+        if saved is not None and saved["mode"] == "NATIVE":
+            result = explain(prompt, cwd, agent, home, cache=conn)
+            plan = result.get("adaptive_model_routing")
+            if plan and all(plan[key] == saved[key] for key in saved.keys()):
+                return _with_model_context(base, plan)
+    return _output(base)
+
+
+def _guidance(prompt: str, cwd: Path, agent: str, home: Path, *, cache=None, include_adaptive=True) -> dict:
+    result = explain(prompt, cwd, agent, home, cache=cache, include_adaptive=include_adaptive)
     if result["route"] is not None and result["route"]["verification"] != "L0":
         try:
             result["rtk"] = safe_path(runtime_rtk.binary(home)).is_file()

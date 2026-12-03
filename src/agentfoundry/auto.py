@@ -145,7 +145,7 @@ def _signal(text: str, pattern: str) -> bool:
     return False
 
 
-def classify(prompt: str) -> dict:
+def classify(prompt: str, *, adaptive_operations: bool = False) -> dict:
     text = normalize(prompt[:24000])
     def has(pattern: str) -> bool:
         return _signal(text, r"\b(?:" + pattern + r")\b")
@@ -183,4 +183,20 @@ def classify(prompt: str) -> dict:
         return dict(task="general", intent="minor edit", complexity="low", risk="low", trivial=True)
     complexity = "high" if has(r"architecture|arquitectura|monorepo|multi(?:ple|ples)|end.to.end|cross.service") else "medium"
     risk = "high" if high else "medium" if intent == "ambiguous" else "low"
+    # These operation labels are for model selection. Preserve the existing task
+    # and verification inputs used by Skill Router.
+    operation = None
+    if adaptive_operations and not high:
+        if re.fullmatch(r"\s*(?:git (?:status|diff(?: --check)?)|agentfoundry rtk (?:status|diff|check))\s*[.!]?\s*", text):
+            operation = "mechanical check"
+        elif complexity == "high" and task == "general" and has(
+            r"explore|explora\w*|inventory|inventaria\w*|map|mapea\w*|inspect|inspecciona\w*"
+        ):
+            operation = "exploration"
+        elif task in {"code", "bug"} and risk == "low" and has(
+            r"self.contained|independent|isolated|autoconteni\w*|independiente|aislad\w*"
+        ):
+            operation = "implementation slice" if intent in {"feature development", "frontend implementation"} else "bounded work"
+    if operation:
+        return dict(task=task, intent=intent, complexity=complexity, risk=risk, trivial=False, operation=operation)
     return dict(task=task, intent=intent, complexity=complexity, risk=risk, trivial=False)

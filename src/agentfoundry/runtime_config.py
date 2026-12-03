@@ -12,6 +12,7 @@ from .project import _write_instruction
 from .registry import unique_object
 
 EVENTS = ("SessionStart", "UserPromptSubmit", "Stop", "SessionEnd")
+ADAPTIVE_EVENTS = ("SubagentStart", "SubagentStop")
 
 
 def client_dir(home: Path, agent: str) -> Path:
@@ -64,7 +65,10 @@ def _group(launcher: Path, agent: str, event: str) -> dict:
         handler.update(shell="powershell", command=f"& '{executable}' runtime-hook {agent}")
     if agent == "claude" and event == "Stop":
         handler["async"] = True
-    return {"hooks": [handler]}
+    group = {"hooks": [handler]}
+    if event in ADAPTIVE_EVENTS:
+        group["matcher"] = "^agentfoundry-amr-(reader|worker|builder|architect|reviewer)$"
+    return group
 
 
 def _settings(home: Path, agent: str) -> Path:
@@ -75,7 +79,8 @@ def _receipt(home: Path, agent: str) -> Path:
     return home / ".agentfoundry" / f"runtime-{agent}.json"
 
 
-def configure(home: Path, agents: tuple[str, ...], enable: bool, launcher: Path, *, apply: bool) -> dict:
+def configure(home: Path, agents: tuple[str, ...], enable: bool, launcher: Path, *, apply: bool,
+              adaptive_events: bool = False) -> dict:
     if os.name == "nt" and launcher.name.casefold() == "agentfoundry":
         launcher = launcher.with_suffix(".exe")
     if enable and (launcher.name.casefold() not in {"agentfoundry", "agentfoundry.exe"}
@@ -87,44 +92,62 @@ def configure(home: Path, agents: tuple[str, ...], enable: bool, launcher: Path,
         settings, receipt = _settings(home, agent), _receipt(home, agent)
         raw, conf = _load(settings)
         previous_receipt, record = _load(receipt)
-        groups = {event: _group(launcher, agent, event) for event in EVENTS} if enable else {}
         if record:
-            if (set(record) != {"launcher", "created_keys", "created_file", "state"}
+            fields = {"launcher", "created_keys", "created_file", "state"}
+            if (set(record) not in (fields, fields | {"adaptive_events"})
                     or record["state"] != "enabled" or type(record["created_file"]) is not bool):
                 raise ValueError("Invalid runtime ownership receipt")
             recorded = Path(record["launcher"]) if isinstance(record["launcher"], str) else Path()
             safe_path(recorded, allow_missing=True)
             created = record["created_keys"]
-            if not isinstance(created, list) or any(key not in ("hooks", *EVENTS) for key in created):
+            extended = record.get("adaptive_events", False)
+            if type(extended) is not bool:
                 raise ValueError("Invalid runtime ownership receipt")
-            owned = {event: _group(recorded, agent, event) for event in EVENTS}
+            recorded_events = (*EVENTS, *ADAPTIVE_EVENTS) if extended else EVENTS
+            if not isinstance(created, list) or any(key not in ("hooks", *recorded_events) for key in created):
+                raise ValueError("Invalid runtime ownership receipt")
+            owned = {event: _group(recorded, agent, event) for event in recorded_events}
             created_file = record["created_file"]
         else:
             owned, created = {}, []
             created_file = raw is None
+        had_extended = any(event in owned for event in ADAPTIVE_EVENTS)
+        if not enable and adaptive_events:
+            if not had_extended:
+                plan.append({"agent": agent, "path": str(settings), "action": "unchanged"})
+                continue
+            groups = {event: owned[event] for event in EVENTS}
+        elif enable:
+            selected = (*EVENTS, *ADAPTIVE_EVENTS) if adaptive_events or had_extended else EVENTS
+            groups = {event: _group(launcher, agent, event) for event in selected}
+        else:
+            groups = {}
+        events = tuple(dict.fromkeys((*owned, *groups)))
+        extended = all(event in groups for event in ADAPTIVE_EVENTS)
         if not enable and not owned:
             plan.append({"agent": agent, "path": str(settings), "action": "unchanged"})
             continue
         hooks = conf.get("hooks", {})
-        if not isinstance(hooks, dict) or any(not isinstance(hooks.get(event, []), list) for event in EVENTS):
+        if not isinstance(hooks, dict) or any(not isinstance(hooks.get(event, []), list) for event in events):
             raise ValueError(f"Unexpected hooks structure in {settings.name}")
         for event, group in owned.items():
             if hooks.get(event, []).count(group) != 1:
                 raise ValueError(f"AgentFoundry {agent} {event} hook changed. Review the configuration.")
-        if enable and groups == owned:
+        if groups == owned:
             plan.append({"agent": agent, "path": str(settings), "action": "unchanged"})
             continue
-        if not owned:
-            created = [key for key in ("hooks", *EVENTS) if key not in (conf if key == "hooks" else hooks)]
-        for event in EVENTS:
+        if groups:
+            created = [*created, *(key for key in ("hooks", *groups)
+                                   if key not in created and key not in (conf if key == "hooks" else hooks))]
+        for event in events:
             entries = hooks.get(event, [])
             if event in owned:
                 index = entries.index(owned[event])
-                if enable:
+                if event in groups:
                     entries[index] = groups[event]
                 else:
                     entries.pop(index)
-            elif enable:
+            elif event in groups:
                 if groups[event] in entries:
                     raise ValueError(f"An unmanaged AgentFoundry {agent} {event} hook already exists")
                 entries.append(groups[event])
@@ -137,8 +160,11 @@ def configure(home: Path, agents: tuple[str, ...], enable: bool, launcher: Path,
         else:
             conf.pop("hooks", None)
         # Keep an inert receipt on disable so no other process's file is deleted.
-        next_record = ({"state": "enabled", "launcher": str(launcher), "created_keys": created,
-                        "created_file": created_file} if enable else {})
+        next_record = ({"state": "enabled", "launcher": str(launcher if enable else recorded),
+                        "created_keys": [key for key in created if key in ("hooks", *groups)],
+                        "created_file": created_file} if groups else {})
+        if extended:
+            next_record["adaptive_events"] = True
         plan.append({"agent": agent, "path": str(settings), "action": "enable" if enable else "disable"})
         updated = None if not enable and not conf and created_file else _data(conf)
         changes.append((settings, raw, updated, receipt, previous_receipt, _data(next_record)))
@@ -179,7 +205,7 @@ def project_policy(home: Path, root: Path, enable: bool | None = None, *, apply:
     return {"project": str(root), "enabled": enabled if enable is None else enable, "applied": apply}
 
 
-def status(home: Path) -> dict:
+def status(home: Path, *, include_launcher: bool = False) -> dict:
     result = {}
     for agent in ("codex", "claude"):
         try:
@@ -191,6 +217,11 @@ def status(home: Path) -> dict:
                 launcher = Path(record["launcher"])
                 configured = all(_group(launcher, agent, event) in hooks.get(event, []) for event in EVENTS)
             result[agent] = {"configured": configured, "execution": "unverified"}
+            if configured and include_launcher:
+                result[agent]["launcher"] = str(launcher)
+            if configured and record.get("adaptive_events") is True:
+                result[agent]["adaptive_events"] = all(_group(launcher, agent, event) in hooks.get(event, [])
+                                                       for event in ADAPTIVE_EVENTS)
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
             result[agent] = {"configured": False, "execution": "configuration error"}
     return result

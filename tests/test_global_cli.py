@@ -13,11 +13,11 @@ def parse(*args):
 
 @pytest.mark.parametrize("location,scope", [("home", "global"), ("repo", "project"), ("plain", "global")])
 def test_read_only_commands_resolve_scope(tmp_path, monkeypatch, location, scope):
-    for name in ("home", "repo", "plain"):
+    for name in ("repo", "plain"):
         (tmp_path / name).mkdir()
     (tmp_path / "repo" / ".git").mkdir()
     (tmp_path / "repo" / "nested").mkdir()
-    home, cwd = tmp_path / "home", tmp_path / location
+    home, cwd = tmp_path, tmp_path if location == "home" else tmp_path / location
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
     monkeypatch.chdir(cwd / "nested" if scope == "project" else cwd)
     assert cli.run(parse("status", "--probe"))["scope"] == scope

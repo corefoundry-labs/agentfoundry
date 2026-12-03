@@ -9,12 +9,12 @@ from importlib.metadata import version
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import auto, harness, native, runtime, runtime_config, runtime_rtk, telemetry
+from . import adaptive, adaptive_metrics, auto, harness, model_registry, native, runtime, runtime_config, runtime_rtk, telemetry
 from .adapters import AGENTS, find_project, log_dir
 from .filesystem import read_regular
 from .guardian import Guardian
 from .project import global_matches, initialize, project_profile, project_status, promotion_plan, rollback_project
-from .registry import Registry
+from .registry import Registry, unique_object
 from .router import LEVELS, PROFILES, TASKS, profile_skills, route
 
 def database_path(explicit: Path | None) -> Path:
@@ -83,7 +83,20 @@ def parser() -> argparse.ArgumentParser:
         scope.add_argument("--project", type=Path, help="Set a project policy in global AgentFoundry state")
         if action == "enable":
             integration.add_argument("--rtk", type=Path, help="Install the pinned local Windows RTK binary")
+        integration.add_argument("--adaptive-events", action="store_true",
+                                 help="On enable, add subagent hooks. On disable, remove only those hooks.")
         mutation_intent(integration)
+    feature = commands.add_parser("feature").add_subparsers(dest="action", required=True)
+    for action in ("status", "probe", "enable", "disable"):
+        adaptive_command = feature.add_parser(action)
+        adaptive_command.add_argument("feature", choices=("adaptive-model-routing",))
+        adaptive_command.add_argument("--agent", choices=AGENTS, required=True)
+        adaptive_command.add_argument("--project", type=Path, required=True)
+        if action in {"enable", "disable"}:
+            mutation_intent(adaptive_command)
+        if action == "enable":
+            adaptive_command.add_argument("--mode", type=str.upper, choices=("SHADOW", "NATIVE"), default="SHADOW")
+            adaptive_command.add_argument("--registry", type=Path, help="Project-client model registry JSON.")
     explanation = commands.add_parser("explain")
     explanation.add_argument("prompt", nargs="?", help="Read the task from stdin if omitted")
     explanation.add_argument("--agent", choices=AGENTS, default="codex")
@@ -145,7 +158,10 @@ def parser() -> argparse.ArgumentParser:
     usage_compare = accounting.add_parser("compare")
     usage_compare.add_argument("baseline")
     usage_compare.add_argument("comparison")
-    for subparser in (collector, usage, usage_compare):
+    adaptive_report = accounting.add_parser("adaptive")
+    adaptive_report.add_argument("--agent", choices=AGENTS)
+    adaptive_report.add_argument("--session", help="Pseudonymous parent session ID")
+    for subparser in (collector, usage, usage_compare, adaptive_report):
         subparser.add_argument("--db", type=Path)
 
     benchmarks = commands.add_parser("benchmark").add_subparsers(dest="action", required=True)
@@ -203,6 +219,33 @@ def _skills(args, catalog: Registry):
 
 
 def run(args):
+    if args.command == "feature":
+        home = Path.home()
+        cwd = args.project.absolute()
+        # Use the same project boundary as the AUTO hook.
+        root, _ = auto.detect(cwd)
+        project = root or cwd
+        if args.action == "status":
+            return adaptive.status(home, project, args.agent)
+        if args.action == "probe":
+            result = adaptive.status(home, project, args.agent)
+            return {**result, "capabilities": model_registry.probe(home, project, args.agent),
+                    "runtime_hooks": runtime_config.status(home, include_launcher=True)[args.agent]}
+        if args.yes and not args.apply:
+            raise ValueError("--yes requires --apply")
+        registry = None
+        mode = args.mode if args.action == "enable" else "OFF"
+        if getattr(args, "registry", None):
+            data = json.loads(read_regular(args.registry.absolute()), object_pairs_hook=unique_object)
+            if data is None:
+                raise ValueError("Registry must be an object")
+            registry = model_registry.registry(args.agent, data)
+        plan = adaptive.configure(home, project, args.agent, mode, registry)
+        if require_confirmation(args, plan):
+            return adaptive.configure(home, project, args.agent, mode, registry, apply=True)
+        if args.apply:
+            raise ValueError("Operation cancelled")
+        return plan
     if args.command in {"enable", "disable"}:
         if args.yes and not args.apply:
             raise ValueError("--yes requires --apply")
@@ -211,15 +254,19 @@ def run(args):
         agents = (args.agent,) if args.agent else AGENTS
         launcher = Path(sys.argv[0]).absolute()
         rtk = getattr(args, "rtk", None)
+        adaptive_events = getattr(args, "adaptive_events", False)
         if args.project is not None and rtk is not None:
             raise ValueError("--rtk is a global installation option")
+        if args.project is not None and adaptive_events:
+            raise ValueError("--adaptive-events is a client integration option")
         if args.project is not None:
             cwd = args.project.absolute()
             root, _ = auto.detect(cwd)
             operation = lambda apply: runtime_config.project_policy(home, root or cwd, enable, apply=apply)
         else:
             def operation(apply):
-                result = runtime_config.configure(home, agents, enable, launcher, apply=apply)
+                result = runtime_config.configure(home, agents, enable, launcher, apply=apply,
+                                                  adaptive_events=adaptive_events)
                 if rtk is not None:
                     result["rtk"] = str(runtime_rtk.binary(home))
                 return result
@@ -240,6 +287,8 @@ def run(args):
         return runtime.explain(prompt, cwd, args.agent, Path.home(), profile=args.profile)
     if args.command == "telemetry":
         db = database_path(args.db)
+        if args.action == "adaptive":
+            return adaptive_metrics.rows(db, agent=args.agent, session=args.session)
         if args.action == "collect":
             if args.logs is not None and args.agent == "all":
                 raise ValueError("--logs requires --agent codex or --agent claude")
