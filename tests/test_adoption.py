@@ -22,7 +22,7 @@ def isolated_home(tmp_path, monkeypatch):
 def test_reviewed_upstreams_are_pinned_and_skills_are_scoped():
     registry = Registry(ROOT)
     upstream = [entry for entry in registry.entries.values() if entry.origin != "agentfoundry"]
-    assert len(upstream) == 23
+    assert len(upstream) == 30
     assert all(len(registry.upstream(entry.id)["revision"]) == 40 for entry in upstream)
     assert registry.get("frontend-design").compatibility == ["codex"]
     assert registry.get("emil-design-eng").compatibility == ["codex", "claude"]

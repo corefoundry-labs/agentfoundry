@@ -189,7 +189,7 @@
       ],
       "dependencies": [],
       "status": "approved",
-      "activation": "manual",
+      "activation": "on-demand",
       "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
       "evidence": "Reviewed Markdown adaptation; original executable/dependency workflow excluded. Reviewed for both agents."
     },
@@ -224,7 +224,7 @@
       ],
       "dependencies": [],
       "status": "approved",
-      "activation": "manual",
+      "activation": "on-demand",
       "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
       "evidence": "Reviewed Markdown adaptation; original executable/dependency workflow excluded. Reviewed for both agents."
     },
@@ -241,7 +241,7 @@
       ],
       "dependencies": [],
       "status": "approved",
-      "activation": "manual",
+      "activation": "on-demand",
       "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
       "evidence": "Reviewed Markdown adaptation; original executable/dependency workflow excluded. Reuse Superpowers in Codex to avoid a second copy."
     },
@@ -527,6 +527,132 @@
       "activation": "manual",
       "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
       "evidence": "Versioned Markdown from the local AgentFoundry checkout."
+    },
+    {
+      "id": "ponytail",
+      "name": "ponytail",
+      "origin": "upstream-reviewed",
+      "repository": "https://github.com/DietrichGebert/ponytail",
+      "revision": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+      "sha256": "3e167dfeaa23185303b8425b8864e16bddd06ed7de3ca5ecf2fc5fa5aa538879",
+      "license": "MIT",
+      "compatibility": [
+        "codex",
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "approved",
+      "activation": "on-demand",
+      "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
+      "evidence": "Reviewed declarative adaptation. Full mode for eligible engineering turns; preserves verification, security, accessibility and test coverage."
+    },
+    {
+      "id": "caveman",
+      "name": "caveman",
+      "origin": "upstream-reviewed",
+      "repository": "https://github.com/JuliusBrussee/caveman",
+      "revision": "41d4d9afb04a62a4ced3285326998b44895493b1",
+      "sha256": "efb2b46e133132c684f82a505b3aa9f7836ccd490d33662289c0e4221dea3833",
+      "license": "Apache-2.0",
+      "compatibility": [
+        "codex",
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "approved",
+      "activation": "on-demand",
+      "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
+      "evidence": "Reviewed declarative adaptation. Moderate chat-only concision; preserves technical facts, natural language, and required detail."
+    },
+    {
+      "id": "property-based-testing",
+      "name": "property-based-testing",
+      "origin": "upstream-reviewed",
+      "repository": "https://github.com/trailofbits/skills",
+      "revision": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "sha256": "892b692640dd54575e8100d5d4d2c72d4261e3c3a98b5d9bc2e859c41676c1c2",
+      "license": "CC-BY-SA-4.0",
+      "compatibility": [
+        "codex",
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "approved",
+      "activation": "on-demand",
+      "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
+      "evidence": "Defensive Markdown adaptation; no executable, plugin, required tool, or delegated workflow."
+    },
+    {
+      "id": "differential-review",
+      "name": "differential-review",
+      "origin": "upstream-reviewed",
+      "repository": "https://github.com/trailofbits/skills",
+      "revision": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "sha256": "82d750f956df3964f293e8a239cef280da3f6199fb80df53af36d2cf8cf07b9e",
+      "license": "CC-BY-SA-4.0",
+      "compatibility": [
+        "codex",
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "approved",
+      "activation": "on-demand",
+      "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
+      "evidence": "Defensive Markdown adaptation; no executable, plugin, required tool, or delegated workflow."
+    },
+    {
+      "id": "variant-analysis",
+      "name": "variant-analysis",
+      "origin": "upstream-reviewed",
+      "repository": "https://github.com/trailofbits/skills",
+      "revision": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "sha256": "7355a75b151732fc26c09def03881da2c6d9839ebb2c96899c896a2c574a8607",
+      "license": "CC-BY-SA-4.0",
+      "compatibility": [
+        "codex",
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "approved",
+      "activation": "on-demand",
+      "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
+      "evidence": "Defensive Markdown adaptation; no executable, plugin, required tool, or delegated workflow."
+    },
+    {
+      "id": "sharp-edges",
+      "name": "sharp-edges",
+      "origin": "upstream-reviewed",
+      "repository": "https://github.com/trailofbits/skills",
+      "revision": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "sha256": "179bf7df276a28ee26e362863f22c83455b7890111cbd986b3027e306fa42c94",
+      "license": "CC-BY-SA-4.0",
+      "compatibility": [
+        "codex",
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "approved",
+      "activation": "on-demand",
+      "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
+      "evidence": "Defensive Markdown adaptation; no executable, plugin, required tool, or delegated workflow."
+    },
+    {
+      "id": "insecure-defaults",
+      "name": "insecure-defaults",
+      "origin": "upstream-reviewed",
+      "repository": "https://github.com/trailofbits/skills",
+      "revision": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "sha256": "00b35f876aae7a3e190164e8005a3b7091344d97f069762af401e89465c8257d",
+      "license": "CC-BY-SA-4.0",
+      "compatibility": [
+        "codex",
+        "claude"
+      ],
+      "dependencies": [],
+      "status": "approved",
+      "activation": "on-demand",
+      "rollback": "Quarantine with skills uninstall and restore by transaction in the same scope.",
+      "evidence": "Defensive Markdown adaptation; no executable, plugin, required tool, or delegated workflow."
     }
   ]
 }

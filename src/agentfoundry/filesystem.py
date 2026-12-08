@@ -66,17 +66,17 @@ def unsafe_name(name: str) -> bool:
     )
 
 
-def read_regular(path: Path, *, allow_shared: bool = False) -> bytes:
+def read_regular(path: Path, *, allow_shared: bool = False, max_bytes: int = MAX_BYTES) -> bytes:
     safe_path(path)
     info = path.lstat()
-    if not stat.S_ISREG(info.st_mode) or (not allow_shared and info.st_nlink != 1) or info.st_size > MAX_BYTES:
+    if not stat.S_ISREG(info.st_mode) or (not allow_shared and info.st_nlink != 1) or info.st_size > max_bytes:
         raise ValueError(f"Non-regular, shared or oversized file: {path}")
     with path.open("rb") as stream:
         opened = os.fstat(stream.fileno())
         if not os.path.samestat(info, opened):
             raise ValueError(f"File changed during inspection: {path}")
-        data = stream.read(MAX_BYTES + 1)
-    if len(data) > MAX_BYTES:
+        data = stream.read(max_bytes + 1)
+    if len(data) > max_bytes:
         raise ValueError(f"Oversized file: {path}")
     return data
 

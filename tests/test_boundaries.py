@@ -26,7 +26,7 @@ def invoke(*args, success=True):
 def test_confirmed_cli_cycle(tmp_path):
     scope = ("--agent", "codex", "--project", tmp_path)
     target = tmp_path / ".agents" / "skills" / ID
-    assert invoke("doctor")["catalog_entries"] == 30
+    assert invoke("doctor")["catalog_entries"] == 37
     assert invoke("skills", "list", "--status", "approved")
     assert not invoke("skills", "inspect", ID, *scope)["installations"]
     assert not invoke("skills", "install", ID, *scope, "--dry-run")["applied"]

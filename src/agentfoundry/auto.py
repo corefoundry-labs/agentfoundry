@@ -221,6 +221,36 @@ def classify(prompt: str, *, adaptive_operations: bool = False) -> dict:
             r"self.contained|independent|isolated|autoconteni\w*|independiente|aislad\w*"
         ):
             operation = "implementation slice" if intent in {"feature development", "frontend implementation"} else "bounded work"
+    result = dict(task=task, intent=intent, complexity=complexity, risk=risk, trivial=False)
     if operation:
-        return dict(task=task, intent=intent, complexity=complexity, risk=risk, trivial=False, operation=operation)
-    return dict(task=task, intent=intent, complexity=complexity, risk=risk, trivial=False)
+        result["operation"] = operation
+    if risk == "low" and intent in {"feature development", "debugging", "refactoring", "testing"}:
+        result["engineering_efficiency"] = not (scientific or audiovisual or has(
+            r"scientific|cienti\w*|research|investigacion|bioinformatics|bioinformatica|genomics|genomica|rna-seq"
+            r"|figma|front[ -]?end|ui|ux|design|diseno|disena\w*|interfaz|interface (?:copy|layout)"
+            r"|accessibility|accesibilidad|a11y|videos?|footage|motion graphics|animations?|animacion|films?|cinematografia"
+            r"|docs?|documentation|documentacion|readme|runbooks?|risk|riesgos?"
+        ))
+    focus = None
+    if task in {"code", "audit", "review", "general"} and has(
+        r"insecure defaults?|unsafe defaults?|valores? (?:por defecto |predeterminados? )inseguros?"
+    ):
+        focus = "insecure-defaults"
+    elif task in {"code", "audit", "review", "general"} and has(
+        r"footguns?|sharp edges|misuse.resistan\w*|api misuse|mal uso de (?:la )?api"
+    ):
+        focus = "sharp-edges"
+    elif task == "bug" and result.get("engineering_efficiency") and has(
+        r"recurring|recurrente\w*|same root cause|misma causa raiz|related variants|variantes relacionadas"
+    ):
+        focus = "variant-analysis"
+    elif task == "code" and has(
+        r"invariants?|invariantes?|property.based test\w*|pruebas? de propiedades|critical logic|logica critica"
+    ):
+        focus = "property-based-testing"
+    if focus:
+        result["skill_focus"] = focus
+    if focus in {"insecure-defaults", "sharp-edges"}:
+        result["risk"] = "high"
+        result.pop("operation", None)
+    return result

@@ -7,7 +7,6 @@ from pathlib import Path
 
 from . import adaptive, model_registry, runtime_config, telemetry
 from .filesystem import safe_path
-from .project import _read_optional
 
 RECOMMENDATIONS = """CREATE TABLE IF NOT EXISTS amr_recommendations (
  agent TEXT NOT NULL, session TEXT NOT NULL, turn TEXT NOT NULL, project TEXT NOT NULL,
@@ -112,13 +111,10 @@ def observe(home: Path, project: Path, agent: str, data: dict, session: str, tur
     role = name.removeprefix(adaptive.PREFIX)
     if role not in adaptive.ROLES:
         return
-    _, state, pending = adaptive._state(home, project, agent)
+    source, state, pending = adaptive._effective(home, project, agent)
     if state["mode"] != "NATIVE" or pending:
         return
-    files = adaptive._files(project, agent, state)
-    target = next(path for path in files if path.stem == name)
-    if _read_optional(target) != files[target]:
-        return
+    adaptive._check_native_role(home, source, project, Path(data["cwd"]), agent, state, role)
     stopped = data["hook_event_name"] == "SubagentStop"
     now = time.time_ns() // 1_000_000
     model, total = None, None

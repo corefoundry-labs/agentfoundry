@@ -80,15 +80,18 @@ def _catalog(data: object) -> dict:
     return models
 
 
-def configured(home: Path, project: Path, agent: str, *, include_cache: bool = True) -> dict:
+def configured(home: Path, project: Path | None, agent: str, *, include_cache: bool = True) -> dict:
     """Read local declarations. A CLI override, org policy or UI can supersede them."""
     client = runtime_config.client_dir(home, agent)
     if agent == "codex":
-        configs = (client / "config.toml", project / ".codex" / "config.toml")
+        configs = [client / "config.toml"]
+        if project is not None:
+            configs.append(project / ".codex" / "config.toml")
         decoder = tomllib.loads
     else:
-        configs = (client / "settings.json", project / ".claude" / "settings.json",
-                   project / ".claude" / "settings.local.json")
+        configs = [client / "settings.json"]
+        if project is not None:
+            configs.extend((project / ".claude" / "settings.json", project / ".claude" / "settings.local.json"))
         decoder = json.loads
     models, provider, cache, blocked = {}, "default", {}, False
     if agent == "codex" and os.environ.get("OPENAI_BASE_URL"):
@@ -124,7 +127,7 @@ def configured(home: Path, project: Path, agent: str, *, include_cache: bool = T
             "disabled_in_settings": blocked, "cached_models": cache}
 
 
-def probe(home: Path, project: Path, agent: str) -> dict:
+def probe(home: Path, project: Path | None, agent: str) -> dict:
     report = {"agent": agent, "executable": None, "executable_source": None, "version": None,
               "subagents": "unknown", "bundled_models": {}, "documented_aliases": [],
               "account_availability": "unknown", "execution": "unverified", "model_turn": False}
@@ -160,7 +163,7 @@ def probe(home: Path, project: Path, agent: str) -> dict:
     return report
 
 
-def native_gate(home: Path, project: Path, agent: str, models: dict) -> None:
+def native_gate(home: Path, project: Path | None, agent: str, models: dict) -> None:
     info = probe(home, project, agent)
     if ("probe_error" in info or info["subagents"] != "client_support_detected"
             or info["provider_configuration"] != "default" or info["disabled_in_settings"]):

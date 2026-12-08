@@ -15,9 +15,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_catalog():
     registry = Registry(ROOT)
-    assert len(registry.entries) == 30
+    assert len(registry.entries) == 37
     assert len([entry for entry in registry.entries.values() if entry.origin == "agentfoundry"]) == 7
     assert not registry.audit()
+    for name, license_id in (("ponytail", "MIT"), ("caveman", "Apache-2.0")):
+        entry = registry.get(name)
+        source = registry.upstream(name)
+        assert (entry.revision, entry.license, entry.activation) == (source["revision"], license_id, "on-demand")
+        assert entry.repository == source["repository"]
+        assert not entry.dependencies
+        assert not registry.checked_source(name).executable
 
 
 @pytest.mark.parametrize("agent", ["codex", "claude"])

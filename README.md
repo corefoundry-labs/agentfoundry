@@ -27,17 +27,20 @@ native client logs. Its core runs with the Python standard library.
 
 ## Install
 
-Use Python 3.12 or newer and [uv](https://docs.astral.sh/uv/). From a source checkout:
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and the
+native Codex and/or Claude Code client you use in VS Code. Install the wheel
+from [release 1.2.0](https://github.com/corefoundry-labs/agentfoundry/releases/tag/v1.2.0);
+no repository clone or development dependencies are needed.
 
 ```sh
-uv sync --locked
-uv build --no-sources
-uv tool install --managed-python --python 3.12.10 ./dist/agentfoundry-1.1.1-py3-none-any.whl
+uv tool install --managed-python --python 3.12.10 https://github.com/corefoundry-labs/agentfoundry/releases/download/v1.2.0/agentfoundry-1.2.0-py3-none-any.whl
 agentfoundry --version
-agentfoundry status
 ```
 
-For a local upgrade, add `--force` to the install command. On Windows, a
+To update an existing install, add `--force` to the install command. Do not
+rerun setup if the existing global hooks and skills already match the desired
+configuration. The release also includes the source archive and SHA-256
+checksums. For a source build, see [Contributing](CONTRIBUTING.md). On Windows, a
 uv-managed Python avoids relying on a Windows Store alias in a restricted
 client process. If the launcher is outside your PATH, run `uv tool update-shell`
 and open a new shell.
@@ -46,20 +49,33 @@ Use `agentfoundry doctor` for executable discovery and `agentfoundry status
 --probe` for native catalog checks. Catalog discovery and hook execution are
 separate checks. Use `--json` for structured output.
 
-## Enable or disable AUTO
+## Set up AUTO once
+
+Install the reviewed skills for the clients you use. These explicit, global
+commands work in PowerShell and POSIX shells. Replace `--apply --yes` with
+`--dry-run` to preview either command. Guardian preserves existing installs
+and refuses conflicts.
+
+```sh
+agentfoundry skills sync --agent codex --global --apply --yes engineering-quality-gate token-efficient-engineering incremental-implementation ponytail caveman context-engineering ce-code-review ce-simplify-code security-and-hardening property-based-testing differential-review variant-analysis sharp-edges insecure-defaults product-design-identity anti-generic-ui-review corefoundry-design-system multi-agent-handoff
+agentfoundry skills sync --agent claude --global --apply --yes engineering-quality-gate token-efficient-engineering incremental-implementation ponytail caveman context-engineering ce-code-review ce-simplify-code security-and-hardening property-based-testing differential-review variant-analysis sharp-edges insecure-defaults product-design-identity anti-generic-ui-review corefoundry-design-system multi-agent-handoff systematic-debugging
+```
 
 Preview the declared hook changes, then apply them:
 
 ```sh
 agentfoundry enable --dry-run
 agentfoundry enable --apply --yes
-agentfoundry status
+agentfoundry status --global
 ```
 
-Start a fresh Claude Code session. In Codex, review and approve the exact
-AgentFoundry hooks through `/hooks`, then start a fresh session. AUTO uses the
-client's native hook policy and supplies guidance on matching technical prompts.
-An installed skill is a recommendation until the client invokes it.
+For a single client, add `--agent codex` or `--agent claude` to the two
+`enable` commands. Open a fresh client session in VS Code. In Codex, review and
+approve the matching AgentFoundry hooks through `/hooks` where the client
+exposes that control. Then work normally: AUTO supplies skill, verification and
+context guidance on matching requests, with no per-task command or required
+project setup. Configuration, recommendations and observations are not proof of
+skill invocation or verified results.
 
 Use `agentfoundry explain --agent codex` with a prompt on standard input to
 inspect a route. Direct routing is also available:
@@ -72,17 +88,40 @@ agentfoundry route review --agent codex --complexity medium --risk low
 and `warnings` reports project or catalog state problems. A degraded route
 retains its verification level.
 
-Preview hook removal with `agentfoundry disable --dry-run`, then use
-`agentfoundry disable --apply --yes`. To opt out one project, pass
-`--project .` to `disable` from that project. Use `enable --project .` to undo
-the opt-out. To uninstall, disable AUTO first, then run
-`uv tool uninstall agentfoundry`. To restore an earlier CLI version, install its
-retained wheel with `uv tool install --force PATH_TO_WHEEL` and inspect
-`agentfoundry status`. See [client integration](docs/integration.md) for details.
+Project overrides remain optional. Use `agentfoundry disable --project . --apply
+--yes` to opt out of AUTO in the current project, and `agentfoundry enable
+--project . --apply --yes` to remove the opt-out.
 
-## Manage project skills
+## Enable experimental Adaptive Model Routing
 
-Run in the project or use `--project PATH`. Init extends existing instructions
+With AUTO set up, enable AMR once for Codex and Claude Code:
+
+```sh
+agentfoundry feature enable adaptive-model-routing --mode NATIVE --dry-run
+agentfoundry feature enable adaptive-model-routing --mode NATIVE --apply --yes
+agentfoundry feature status adaptive-model-routing
+```
+
+Existing and new projects inherit the global configuration automatically.
+Use `--agent codex` or `--agent claude` to target one client. AMR is experimental
+and starts in `OFF`. `SHADOW` records decisions without adding native guidance.
+In `NATIVE`, AUTO can suggest one delegation and the client applies its own
+permissions, trust rules and model availability.
+
+For a project exception, add `--project PATH --agent CLIENT` to `feature enable`
+or `feature disable`. Add `--inherit` to the project-scoped `feature disable`
+to remove the exception. AUTO project opt-outs apply to AMR as well.
+
+To remove the global AMR configuration and its managed definitions before
+uninstalling, run `agentfoundry feature disable adaptive-model-routing --apply --yes`.
+Remove any project exceptions with `--inherit`. See the
+[AMR guide](docs/adaptive-model-routing.md) for observation hooks and examples.
+
+## Manage skills
+
+Global skills are available to AUTO in any project. Use `--global` to manage
+them once per client. For project-specific skills or instructions, run in the
+project or use `--project PATH`. Init extends existing instructions
 and reuses pinned global skills. Managed project changes have their own rollback.
 
 ```sh
@@ -98,10 +137,30 @@ Use `--global` explicitly for global skill changes. Uninstall moves owned,
 unchanged skills to quarantine. Use `skills restore` with the returned
 transaction ID and its original scope.
 
+## Disable or uninstall
+
+If you enabled AMR, remove optional project overrides with `--inherit` as
+described above and remove its global configuration first. Then remove AUTO
+hooks before uninstalling the executable:
+
+```sh
+agentfoundry feature disable adaptive-model-routing --apply --yes
+agentfoundry disable --dry-run
+agentfoundry disable --apply --yes
+uv tool uninstall agentfoundry
+```
+
+To remove globally installed skills as well, before uninstalling the executable
+use `agentfoundry skills uninstall SKILL_ID --agent CLIENT --global --dry-run`
+and then repeat with `--apply --yes` for the owned skills you want quarantined.
+Existing unmanaged skills and local telemetry are not removed by uninstall.
+To restore an earlier CLI version, install its retained wheel with
+`uv tool install --force PATH_TO_WHEEL` and inspect `agentfoundry status`.
+
 ## Read local telemetry
 
 ```sh
-agentfoundry telemetry collect --agent all
+agentfoundry telemetry summary
 agentfoundry telemetry summary --by session
 agentfoundry telemetry summary --by session --agent codex --json
 agentfoundry telemetry compare BASELINE_SESSION_ID COMPARISON_SESSION_ID
@@ -111,6 +170,8 @@ Session and AUTO turn rows are ordered by observed UTC start. JSON exposes the
 full keyed pseudonyms for filtering and comparison. The AUTO rows link to
 session IDs and report turn timing, verification guidance, and recommendations.
 Session rows report observed client token totals. Missing values are left empty.
+If authorized local logs have not been collected, use
+`agentfoundry telemetry collect --agent all` once to backfill supported evidence.
 
 Codex records accumulated session usage. Its total input includes cached input,
 and its output includes reasoning. Claude reports uncached input, cache reads,

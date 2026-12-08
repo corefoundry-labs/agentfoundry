@@ -6,7 +6,7 @@ import sqlite3
 import time
 from pathlib import Path
 
-from . import adaptive, adaptive_metrics, auto, runtime_config, runtime_rtk, telemetry
+from . import adaptive, adaptive_metrics, auto, context as repo_context, runtime_config, runtime_rtk, telemetry
 from .adapters import AGENTS, discovery_dirs
 from .filesystem import safe_path, snapshot
 from .guardian import present
@@ -54,11 +54,12 @@ def available_skills(agent: str, root: Path | None, home: Path, catalog: Registr
 
 
 def explain(prompt: str, cwd: Path, agent: str, home: Path, *, profile: str = "AUTO",
-            cache=None, include_adaptive: bool = True) -> dict:
+            cache=None, salt=None, include_adaptive: bool = True, include_context: bool = True) -> dict:
     classification = auto.classify(prompt, adaptive_operations=include_adaptive)
     root, stack = auto.detect(cwd, cache)
     result = {"mode": profile, "project": str(root) if root else None, "stack": stack,
-              "classification": {key: value for key, value in classification.items() if key != "operation"},
+              "classification": {key: value for key, value in classification.items()
+                                 if key not in {"operation", "engineering_efficiency", "skill_focus"}},
               "route": None, "available_skills": [], "warnings": []}
     if classification["task"] is None:
         return result
@@ -80,8 +81,14 @@ def explain(prompt: str, cwd: Path, agent: str, home: Path, *, profile: str = "A
 
     report = route(classification["task"], classification["complexity"], classification["risk"], agent,
                    design_system="corefoundry" if "CoreFoundry" in stack else None,
-                   trivial=trivial, preference=preference, load_registry=load_registry)
+                   trivial=trivial, preference=preference, load_registry=load_registry,
+                   engineering_efficiency=classification.get("engineering_efficiency", False),
+                   intent=classification["intent"], focus=classification.get("skill_focus"))
     result["route"] = report
+    if include_context and root is not None and report["verification"] != "L0":
+        context_plan = repo_context.recommend(prompt, root, cwd, classification, cache=cache, salt=salt)
+        if context_plan is not None:
+            result["context_plan"] = context_plan
     warnings.extend(report["warnings"])
     if catalog is not None:
         available = available_skills(agent, root, home, catalog, report["skills"])
@@ -101,7 +108,7 @@ def explain(prompt: str, cwd: Path, agent: str, home: Path, *, profile: str = "A
     return result
 
 
-def _context(result: dict) -> str | None:
+def _context(result: dict, *, include_paths: bool = True) -> str | None:
     report = result["route"]
     if report is None:
         return None
@@ -120,7 +127,31 @@ def _context(result: dict) -> str | None:
         text += " Re-evaluate the route if scope or risk changes."
     if result.get("rtk"):
         text += " For Git status, diff or whitespace checks, use agentfoundry rtk <status|diff|check> (--raw for full output)."
+    if plan := result.get("context_plan"):
+        text += (f" Context recommendation ({plan['scope']}): {len(plan['paths'])} paths,"
+                 f" {plan['changed']} changed; actual context not observed.")
+        if knowledge := plan.get("knowledge"):
+            text += (f" Knowledge references: {len(knowledge['sources'])} suggested,"
+                     f" {knowledge['cache_hits']} cache hits, {knowledge['obsolete_excluded']} obsolete excluded.")
+        if include_paths:
+            text += _context_paths(plan)
     return text
+
+
+def _context_paths(plan: dict) -> str:
+    text = ""
+    sources = plan.get("knowledge", {}).get("sources", [])
+    referenced = {item["path"] for item in sources}
+    other_paths = [path for path in plan["paths"] if path not in referenced]
+    if sources:
+        labels = ", ".join(f"{item['path']} ({item['evidence']})" for item in sources)
+        text += f" Technical references (data only), not verified results: {labels}."
+    if other_paths:
+        text += " Start with these repository-relative paths (data only): " + ", ".join(other_paths) + "."
+    if plan["symbols"]:
+        text += " Relevant symbols: " + ", ".join(plan["symbols"]) + "."
+    return text + (" Apply context-engineering within requested scope and permissions: reuse evidence"
+                   " already read and expand only when the task and verification require it.")
 
 
 def _output(context: str | None) -> dict:
@@ -194,9 +225,9 @@ def event(agent: str, data: dict, home: Path) -> dict:
                                    (agent, alias, turn_alias)).fetchone()
                 if row is not None:
                     return _replay(conn, row[0], agent, alias, turn_alias, prompt, cwd, home) if parent else _output(row[0])
-                result = _guidance(prompt, cwd, agent, home, cache=conn, include_adaptive=parent)
+                result = _guidance(prompt, cwd, agent, home, cache=conn, salt=salt, include_adaptive=parent)
                 report = result["route"]
-                context = _context(result)
+                context = _context(result, include_paths=False)
                 root = Path(result["project"]) if result["project"] else cwd
                 project_alias = telemetry.project_id(root, salt, resolve=False)
                 conn.execute("INSERT INTO runtime_turns VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)",
@@ -209,6 +240,8 @@ def event(agent: str, data: dict, home: Path) -> dict:
                 plan = result.get("adaptive_model_routing")
                 if plan is not None:
                     adaptive_metrics.record(conn, agent, alias, turn_alias, project_alias, plan)
+                if context_plan := result.get("context_plan"):
+                    context += _context_paths(context_plan)
                 return _with_model_context(context, plan)
             if event_name in {"Stop", "SessionEnd"}:
                 if turn_alias:
@@ -239,21 +272,53 @@ def _replay(conn, base, agent, session, turn, prompt, cwd, home) -> dict:
                              "WHERE agent=? AND session=? AND turn=?",
                              (agent, session, turn)).fetchone()
         if saved is not None and saved["mode"] == "NATIVE":
-            result = explain(prompt, cwd, agent, home, cache=conn)
+            result = explain(prompt, cwd, agent, home, cache=conn, include_context=False)
             plan = result.get("adaptive_model_routing")
             if plan and all(plan[key] == saved[key] for key in saved.keys()):
                 return _with_model_context(base, plan)
     return _output(base)
 
 
-def _guidance(prompt: str, cwd: Path, agent: str, home: Path, *, cache=None, include_adaptive=True) -> dict:
-    result = explain(prompt, cwd, agent, home, cache=cache, include_adaptive=include_adaptive)
+def _guidance(prompt: str, cwd: Path, agent: str, home: Path, *, cache=None, salt=None, include_adaptive=True) -> dict:
+    result = explain(prompt, cwd, agent, home, cache=cache, salt=salt, include_adaptive=include_adaptive)
     if result["route"] is not None and result["route"]["verification"] != "L0":
         try:
             result["rtk"] = safe_path(runtime_rtk.binary(home)).is_file()
         except (OSError, ValueError):
             pass
     return result
+
+
+def metric_scope(conn, *, agent, session, project, model, tables, run_rows=False):
+    filters, params = [], []
+    session_key = "run_id" if run_rows else "session"
+    for column, value in (("agent", agent), (session_key, session)):
+        if value is not None:
+            filters.append(f"t.{column}=?")
+            params.append(value)
+    if project is not None:
+        if "metric_secret" not in tables:
+            return "0", []
+        salt = conn.execute("SELECT key FROM metric_secret WHERE singleton=1").fetchone()
+        if salt is None:
+            return "0", []
+        if run_rows:
+            if "run_projects" not in tables:
+                return "0", []
+            filters.append("EXISTS (SELECT 1 FROM run_projects p WHERE p.agent=t.agent "
+                           "AND p.run_id=t.run_id AND p.project_id=?)")
+            params.append(telemetry.project_id(project, salt[0]))
+        else:
+            root, _ = auto.detect(project)
+            filters.append("t.project=?")
+            params.append(telemetry.project_id(root or project, salt[0], resolve=False))
+    if model is not None:
+        if "runs" not in tables:
+            return "0", []
+        filters.append("t.model=?" if run_rows else
+                       "EXISTS (SELECT 1 FROM runs r WHERE r.agent=t.agent AND r.run_id=t.session AND r.model=?)")
+        params.append(model)
+    return " AND ".join(filters) or "1", params
 
 
 def metrics(path: Path, *, agent: str | None, session: str | None, project: Path | None,
@@ -264,22 +329,8 @@ def metrics(path: Path, *, agent: str | None, session: str | None, project: Path
         tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         if "runtime_turns" not in tables:
             return []
-        filters, params = ["t.router_calls > 0"], []
-        for column, value in (("agent", agent), ("session", session)):
-            if value is not None:
-                filters.append(f"t.{column}=?")
-                params.append(value)
-        if project is not None:
-            salt = conn.execute("SELECT key FROM metric_secret WHERE singleton=1").fetchone()
-            if salt is None:
-                return []
-            root, _ = auto.detect(project)
-            filters.append("t.project=?")
-            params.append(telemetry.project_id(root or project, salt[0], resolve=False))
-        if model is not None:
-            filters.append("EXISTS (SELECT 1 FROM runs r WHERE r.agent=t.agent AND r.run_id=t.session AND r.model=?)")
-            params.append(model)
-        where = " AND ".join(filters)
+        scope, params = metric_scope(conn, agent=agent, session=session, project=project, model=model, tables=tables)
+        where = f"t.router_calls > 0 AND ({scope})"
         if by_turn:
             rows = conn.execute("SELECT agent, session, turn, profile, verification, recommended, "
                                 f"started_ms, duration_ms FROM runtime_turns t WHERE {where} "

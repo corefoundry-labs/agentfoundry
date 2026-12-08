@@ -26,6 +26,90 @@ def test_classification(prompt, task, risk, trivial):
     assert (result["task"], result["risk"], result["trivial"]) == (task, risk, trivial)
 
 
+@pytest.mark.parametrize("agent", ["codex", "claude"])
+def test_auto_selects_reviewed_engineering_skills_with_existing_quality_gate(tmp_path, monkeypatch, agent):
+    from agentfoundry.guardian import Guardian
+    from agentfoundry.registry import Registry
+
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / ".git").mkdir()
+    guardian = Guardian(Registry(), home, agent, "global")
+    guardian.sync(["engineering-quality-gate", "token-efficient-engineering", "ponytail", "caveman"], apply=True)
+
+    for prompt, level in (
+        ("Implement a backend API endpoint with tests", "L2"),
+        ("Refactor the backend API across the monorepo", "L3"),
+        ("Corrige este bug en la API", "L2"),
+    ):
+        result = runtime.explain(prompt, project, agent, home)
+        assert {"ponytail", "caveman", "engineering-quality-gate"} <= set(result["available_skills"])
+        assert result["route"]["verification"] == level
+        if level == "L3":
+            assert "token-efficient-engineering" in result["available_skills"]
+
+    for prompt in (
+        "Implement a pipeline for scientific research", "Refactor the video pipeline",
+        "Implement tests for the design system", "Refactor the frontend for accessibility",
+        "Add tests for the Figma integration", "Refactor the RNA-seq pipeline",
+        "Implement a security fix for the API", "Review this code diff",
+        "Diseña la interfaz del dashboard", "Fix a typo in the README",
+    ):
+        result = runtime.explain(prompt, project, agent, home)
+        assert not {"ponytail", "caveman"} & set((result["route"] or {}).get("skills", [])), prompt
+
+    (guardian.skills / "caveman" / "SKILL.md").write_text("local edit", encoding="utf-8")
+    result = runtime.explain("Refactor the backend API", project, agent, home)
+    assert "ponytail" in result["available_skills"]
+    assert "caveman" not in result["available_skills"] and "caveman" in result["unavailable_skills"]
+
+
+@pytest.mark.parametrize("agent", ["codex", "claude"])
+def test_auto_composes_globally_installed_specialists(tmp_path, monkeypatch, agent):
+    from agentfoundry import adaptive
+    from agentfoundry.guardian import Guardian
+    from agentfoundry.registry import Registry
+
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+    monkeypatch.setattr(adaptive, "native_gate", lambda *_: None)
+    adaptive.configure(home, None, agent, "NATIVE", apply=True)
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / ".git").mkdir()
+    cases = [
+        ("Fix this recurring API bug", "L2", {"variant-analysis"}),
+        ("Review this diff", "L2", {"ce-code-review", "differential-review"}),
+        ("Test the invariants in this critical logic", "L2",
+         {"property-based-testing", "security-and-hardening"}),
+        ("Audit insecure defaults and API footguns", "L4", {"insecure-defaults"}),
+        ("Review this diff for API footguns", "L4", {"ce-code-review", "sharp-edges"}),
+    ]
+    quality = "engineering-quality-gate"
+    guardian = Guardian(Registry(), home, agent, "global")
+    identifiers = {quality}.union(*(expected for _, _, expected in cases))
+    if agent == "claude":
+        identifiers.add("systematic-debugging")
+        cases[0][2].add("systematic-debugging")
+    guardian.sync(sorted(identifiers), apply=True)
+    for prompt, level, expected in cases:
+        result = runtime.explain(prompt, project, agent, home)
+        baseline = runtime.explain(prompt, project, agent, home, include_adaptive=False)
+        assert result["route"] == baseline["route"]
+        assert result["available_skills"] == baseline["available_skills"]
+        assert adaptive.status(home, project, agent)["source"] == "global"
+        assert set(result["available_skills"]) == expected | {quality}
+        assert result["route"]["verification"] == level
+        assert result["route"]["security_floor"] == "Keep mandatory controls."
+        assert not result["route"]["degraded"]
+    assert not (project / ".agents").exists()
+    assert not (project / ".claude").exists()
+
+
 def test_hybrid_project_cache_invalidates(tmp_path):
     (tmp_path / ".git").mkdir()
     (tmp_path / "package.json").write_text('{"dependencies":{"react":"1","@playwright/test":"1"}}')

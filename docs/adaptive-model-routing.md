@@ -12,9 +12,10 @@ complejo y la evaluación compleja de alternativas pueden recomendar Architect. 
 implementación arquitectónica se recomienda como ejecución directa. El nivel de
 verificación y las decisiones de riesgo alto conservan el piso de seguridad existente.
 
-El modo persiste por proyecto y cliente en el directorio de estado local de AgentFoundry.
-OFF es el valor inicial. SHADOW registra la decisión mediante AUTO y conserva la
-orientación habitual del hook. NATIVE puede añadir una única recomendación de delegación
+El modo global persiste por cliente en el directorio de estado local de AgentFoundry.
+Cada proyecto hereda ese modo y el registro de modelos, salvo que tenga una
+configuración explícita. OFF es el valor inicial. SHADOW registra la decisión
+mediante AUTO y conserva la orientación habitual del hook. NATIVE puede añadir una única recomendación de delegación
 al contexto del turno padre. El cliente y el modelo principal deciden si invocan al agente,
 cuándo hacerlo y si el modelo está disponible. El hook ejecuta Python local y los probes
 de capacidades se ejecutan por separado. Las sesiones sin identificadores estables
@@ -31,30 +32,42 @@ Claude exige un alias nativo documentado o un identificador Claude declarado en 
 configuración local. El catálogo incluido, la caché y las declaraciones locales
 aportan evidencia distinta. El acceso actual de la cuenta se comprueba en el cliente.
 
-Las definiciones se generan como `agentfoundry-amr-*` en `.codex/agents` o
-`.claude/agents` dentro del proyecto. La escritura controla colisiones y mantiene un
+Las definiciones globales `agentfoundry-amr-*` se guardan en el directorio
+`agents` del cliente (`~/.codex/agents` o `~/.claude/agents`, con soporte para
+`CODEX_HOME` y `CLAUDE_CONFIG_DIR`). Una excepción `NATIVE` conserva sus propias
+definiciones en el proyecto. La escritura controla colisiones y mantiene un
 registro de transición que permite recuperar una operación interrumpida. Si el usuario
 modifica un archivo administrado, el comando señala el conflicto para que revise el
 archivo antes de reintentar. Elimina o restaura tus ediciones de forma explícita si
 quieres que AgentFoundry retire el archivo. La telemetría se conserva al apagar la funcionalidad.
 
-## Uso en VS Code
+## Activación y excepciones
 
-Con los hooks de AUTO habilitados, abre el proyecto normalmente y envía tu tarea.
-AUTO selecciona las skills aplicables y disponibles al recibir el prompt. Si AMR
-está en NATIVE para ese cliente y proyecto, puede recomendar un subagente con un
-modelo adecuado. El cliente aplica sus permisos y decide si lo invoca.
-
-AMR es experimental y está en OFF por defecto. Para habilitarlo una vez en un
-proyecto, desde su raíz y con el mismo launcher que usa el hook:
+Con los hooks de AUTO habilitados, configura AMR una vez para ambos clientes.
+Usa el mismo `agentfoundry` que ejecutan los hooks:
 
 ```powershell
-agentfoundry feature enable adaptive-model-routing --agent claude --project . --mode NATIVE --apply --yes
+agentfoundry feature enable adaptive-model-routing --mode NATIVE --dry-run
+agentfoundry feature enable adaptive-model-routing --mode NATIVE --apply --yes
+agentfoundry feature status adaptive-model-routing
 ```
 
-Usa `--agent codex` para Codex. Para volver a OFF en ese proyecto, usa
-`feature disable adaptive-model-routing --agent CLIENT --project . --apply --yes`.
-Los hooks de AUTO siguen activos.
+La configuración se aplica en proyectos existentes y nuevos. Abre una sesión
+nueva para que el cliente cargue las definiciones. Usa `--agent codex` o
+`--agent claude` para cambiar solo un cliente. Para inspeccionar un proyecto,
+añade `--project PATH --agent CLIENT` a `feature status` y consulta `source`
+y `effective_mode`.
+
+Una configuración previa por proyecto sigue siendo una excepción. Usa
+`feature disable adaptive-model-routing --agent CLIENT --project PATH --apply --yes`
+para fijar `OFF` solo en ese proyecto. Añade `--inherit` para quitar la excepción
+y recuperar la configuración global. `feature enable` con `--project PATH --agent CLIENT`
+permite fijar el modo o registro de ese proyecto. Los opt-outs de AUTO se aplican
+antes de AMR.
+
+`feature disable adaptive-model-routing --apply --yes` retira las definiciones
+globales administradas de ambos clientes. Las excepciones existentes y los hooks
+de AUTO permanecen activos. El registro de métricas se conserva.
 
 ## Permisos
 
@@ -73,6 +86,11 @@ AgentFoundry omite la recomendación en hooks identificados como invocados por h
 Referencias oficiales de configuración y eventos. [Subagentes de Codex](https://developers.openai.com/codex/subagents) · [Hooks de Codex](https://developers.openai.com/codex/hooks) · [Subagentes de Claude Code](https://code.claude.com/docs/en/sub-agents) · [Hooks de Claude Code](https://code.claude.com/docs/en/hooks)
 
 ## Telemetría
+
+Para observar el inicio y fin de los subagentes, habilita los eventos
+opcionales una vez con `agentfoundry enable --adaptive-events --dry-run` y luego
+`agentfoundry enable --adaptive-events --apply --yes`. Revisa las nuevas entradas
+en `/hooks` de Codex y abre una sesión nueva en ambos clientes.
 
 `agentfoundry telemetry adaptive --agent codex` muestra recomendaciones por turno
 y observaciones por subagente con claves pseudónimas. SubagentStart acredita la

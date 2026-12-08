@@ -86,9 +86,16 @@ def test_manual_dependency_requires_task_authorization():
     assert REVIEW in reasons[QUALITY]
 
     report = route("review", "medium", "low", "codex", registry=registry)
-    assert report["skills"] == [EFFICIENCY, REVIEW, QUALITY]
+    assert report["skills"] == [EFFICIENCY, REVIEW, QUALITY, "differential-review"]
     assert report["discarded"] == []
     assert not report["degraded"]
+
+
+def test_unrelated_upstream_skill_cannot_be_promoted_to_automatic_selection():
+    registry = Registry()
+    for entry in (registry.get(REVIEW), replace(registry.get("ponytail"), repository="https://github.com/other/ponytail")):
+        with pytest.raises(ValueError, match="lacks immutable review evidence"):
+            registry._validate(replace(entry, activation="on-demand"))
 
 
 @pytest.mark.parametrize("problem", ["missing", "incompatible", "unapproved", "cycle"])
