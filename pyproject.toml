@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agentfoundry"
-version = "1.2.0"
+version = "1.2.1"
 description = "Local skill governance, routing and measurement for coding agents"
 requires-python = ">=3.12"
 license = "Apache-2.0"

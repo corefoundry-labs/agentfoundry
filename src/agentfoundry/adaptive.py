@@ -206,6 +206,20 @@ def status(home: Path, project: Path | None, agent: str) -> dict:
             "files": [str(path) for path in _files(_folder(home, source, agent), agent, current)]}
 
 
+def verify_global(home: Path, agent: str) -> str:
+    """Verify the global receipt and native definitions without running a client."""
+    _validate_scope(home, None, agent)
+    _, current, pending = _state(home, None, agent)
+    if pending is not None:
+        raise ValueError("An adaptive change is still pending.")
+    if current["mode"] == "NATIVE":
+        folder = _folder(home, None, agent)
+        owned = _files(folder, agent, current)
+        _preflight(owned, owned)
+        _check_names(folder, agent, owned)
+    return current["mode"]
+
+
 def configure(home: Path, project: Path | None, agent: str, mode: str, models=None, *, apply=False) -> dict:
     _validate_scope(home, project, agent)
     global_scope = project is None

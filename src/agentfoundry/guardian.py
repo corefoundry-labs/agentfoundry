@@ -267,7 +267,7 @@ class Guardian:
                 move_exclusive(source, target)
             return {"action": "restore", "id": identifier, "transaction": transaction}
 
-    def sync(self, identifiers: list[str], *, apply: bool) -> list[dict]:
+    def sync(self, identifiers: list[str], *, apply: bool, reuse_existing: bool = False) -> list[dict]:
         ordered = {}
 
         def visit(identifier: str) -> None:
@@ -279,9 +279,29 @@ class Guardian:
         for identifier in identifiers:
             visit(identifier)
         with self._locked(apply):
-            plan = [self._install_plan(identifier) for identifier in ordered]
+            existing = defaultdict(list)
+            if reuse_existing:
+                for row in self.inventory():
+                    existing[row["id"].casefold()].append(row)
+            plan = [self._sync_item(identifier, existing[identifier]) for identifier in ordered]
             if apply:
                 for item in plan:
                     if item["action"] == "install":
                         self._install(item["id"])
             return plan
+
+    def _sync_item(self, identifier: str, existing: list[dict]) -> dict:
+        if not existing:
+            return self._install_plan(identifier)
+        entry = self.registry.get(identifier)
+        if (len(existing) != 1 or existing[0]["id"] != identifier
+                or existing[0].get("sha256") != entry.sha256 or existing[0].get("executable")):
+            paths = ", ".join(row["path"] for row in existing)
+            raise ValueError(f"Existing skill conflicts with the reviewed {identifier}: {paths}")
+        row = existing[0]
+        if Path(row["path"]) == self.skills / identifier and self._receipt(identifier) is not None:
+            return self._install_plan(identifier)
+        if self.agent not in entry.compatibility:
+            raise ValueError(f"Incompatible capability: {identifier}")
+        self.registry.checked_source(identifier)
+        return {"action": "retain", "id": identifier, "target": row["path"]}

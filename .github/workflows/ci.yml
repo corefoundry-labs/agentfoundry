@@ -26,5 +26,5 @@ jobs:
       - run: uv sync --locked --python 3.12.10
       - run: uv run --locked pytest -q -rs
       - run: uv run --locked uv build --no-sources --no-build-isolation
-      - run: uv run --no-project --python 3.12.10 --with ./dist/agentfoundry-1.2.0-py3-none-any.whl agentfoundry --version
-      - run: uv run --no-project --python 3.12.10 --with ./dist/agentfoundry-1.2.0-py3-none-any.whl agentfoundry route review --agent codex --complexity medium --risk low
+      - run: uv run --no-project --python 3.12.10 --with ./dist/agentfoundry-1.2.1-py3-none-any.whl agentfoundry --version
+      - run: uv run --no-project --python 3.12.10 --with ./dist/agentfoundry-1.2.1-py3-none-any.whl agentfoundry route review --agent codex --complexity medium --risk low

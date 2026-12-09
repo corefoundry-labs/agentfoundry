@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.1
+
+- Add global onboarding via `agentfoundry setup`, with client detection,
+  preview, explicit unattended consent, and opt-in NATIVE AMR.
+
 ## 1.2.0
 
 - Compose complementary reviewed skills while preserving L0–L4 verification

@@ -9,7 +9,7 @@ from importlib.metadata import version
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import adaptive, adaptive_metrics, auto, harness, insights, model_registry, native, runtime, runtime_config, runtime_rtk, telemetry
+from . import adaptive, adaptive_metrics, auto, harness, insights, model_registry, native, runtime, runtime_config, runtime_rtk, setup, telemetry
 from .adapters import AGENTS, find_project, log_dir
 from .filesystem import read_regular
 from .guardian import Guardian
@@ -76,6 +76,10 @@ def parser() -> argparse.ArgumentParser:
     root.add_argument("--version", action="version", version="%(prog)s " + version("agentfoundry"))
     commands = root.add_subparsers(dest="command", required=True)
     commands.add_parser("doctor")
+    onboarding = commands.add_parser("setup", help="Configure AgentFoundry globally for detected clients.")
+    onboarding.add_argument("--agent", choices=(*AGENTS, "both"), help="Select clients (default: detected).")
+    onboarding.add_argument("--amr", action="store_true", help="Enable NATIVE AMR where it is off.")
+    mutation_intent(onboarding)
     for action in ("enable", "disable"):
         integration = commands.add_parser(action)
         scope = integration.add_mutually_exclusive_group()
@@ -571,6 +575,8 @@ def main(argv: list[str] | None = None) -> int:
         emit(response, compact=True)
         return 0
     try:
+        if args.command == "setup":
+            return setup.run(args)
         if args.command == "rtk":
             return runtime_rtk.run(Path.home(), args.operation, raw=args.raw)
         result = run(args)

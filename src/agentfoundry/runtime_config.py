@@ -71,6 +71,18 @@ def _group(launcher: Path, agent: str, event: str) -> dict:
     return group
 
 
+def _agentfoundry_hook(group: object, agent: str) -> bool:
+    handlers = group.get("hooks") if isinstance(group, dict) else None
+    if not isinstance(handlers, list):
+        return False
+    signature = re.compile(
+        r"""(?:^|[\s/\\'"])agentfoundry(?:\.exe)?['"]?\s+runtime-hook\s+"""
+        + re.escape(agent) + r"\s*$", re.IGNORECASE
+    )
+    return any(isinstance(handler, dict) and isinstance(handler.get("command"), str)
+               and signature.search(handler["command"]) for handler in handlers)
+
+
 def _settings(home: Path, agent: str) -> Path:
     return client_dir(home, agent) / ("hooks.json" if agent == "codex" else "settings.json")
 
@@ -133,6 +145,10 @@ def configure(home: Path, agents: tuple[str, ...], enable: bool, launcher: Path,
         for event, group in owned.items():
             if hooks.get(event, []).count(group) != 1:
                 raise ValueError(f"AgentFoundry {agent} {event} hook changed. Review the configuration.")
+        for event in groups:
+            if any(_agentfoundry_hook(group, agent) and group != owned.get(event)
+                   for group in hooks.get(event, [])):
+                raise ValueError(f"An unmanaged AgentFoundry {agent} {event} hook already exists")
         if groups == owned:
             plan.append({"agent": agent, "path": str(settings), "action": "unchanged"})
             continue
@@ -148,8 +164,6 @@ def configure(home: Path, agents: tuple[str, ...], enable: bool, launcher: Path,
                 else:
                     entries.pop(index)
             elif event in groups:
-                if groups[event] in entries:
-                    raise ValueError(f"An unmanaged AgentFoundry {agent} {event} hook already exists")
                 entries.append(groups[event])
             if entries or event not in created:
                 hooks[event] = entries
