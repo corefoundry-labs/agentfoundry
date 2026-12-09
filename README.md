@@ -27,29 +27,47 @@ native client logs. Its core runs with the Python standard library.
 
 ## Install
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and the
-native Codex and/or Claude Code client you use in VS Code. Install the wheel
-from [release 1.2.0](https://github.com/corefoundry-labs/agentfoundry/releases/tag/v1.2.0);
-no repository clone or development dependencies are needed.
+Requires Python 3.12+ and an existing Codex or Claude Code installation.
+[uv](https://docs.astral.sh/uv/getting-started/installation/) can install and
+manage Python for you. Setup does not install either client.
+
+1. Install the published wheel from [GitHub Releases](https://github.com/corefoundry-labs/agentfoundry/releases).
+
+   ```sh
+   uv tool install --managed-python --python 3.12.10 https://github.com/corefoundry-labs/agentfoundry/releases/download/v1.2.1/agentfoundry-1.2.1-py3-none-any.whl
+   ```
+
+2. Run `agentfoundry setup`. Select from detected clients, optionally enable
+   NATIVE AMR, and confirm the displayed global changes. AMR is off by default
+   for new installs; existing settings and project exceptions are preserved.
+3. Open a new session in each configured client. In Codex, review the
+   AgentFoundry hooks with `/hooks` and approve them if required. Setup does
+   not grant hook trust or prove live execution.
+
+To update, install the newer wheel with `--force` and rerun setup if needed.
+If the launcher is not on PATH, run `uv tool update-shell` and open a new
+terminal. See [Disable or uninstall](#disable-or-uninstall) for removal.
+
+### Automation and troubleshooting
 
 ```sh
-uv tool install --managed-python --python 3.12.10 https://github.com/corefoundry-labs/agentfoundry/releases/download/v1.2.0/agentfoundry-1.2.0-py3-none-any.whl
-agentfoundry --version
+agentfoundry setup --dry-run
+agentfoundry setup --agent codex --apply --yes
+agentfoundry setup --agent both --amr --apply --yes
 ```
 
-To update an existing install, add `--force` to the install command. Do not
-rerun setup if the existing global hooks and skills already match the desired
-configuration. The release also includes the source archive and SHA-256
-checksums. For a source build, see [Contributing](CONTRIBUTING.md). On Windows, a
-uv-managed Python avoids relying on a Windows Store alias in a restricted
-client process. If the launcher is outside your PATH, run `uv tool update-shell`
-and open a new shell.
+Use `--agent claude` for Claude Code only. Without a terminal, setup previews
+unless both `--apply` and `--yes` are supplied. `--amr` enables NATIVE where
+AMR is off; to change an existing mode explicitly, use the advanced feature
+commands. The local capability check does not run inference.
 
-Use `agentfoundry doctor` for executable discovery and `agentfoundry status
---probe` for native catalog checks. Catalog discovery and hook execution are
-separate checks. Use `--json` for structured output.
+If no client is detected, run `agentfoundry doctor` to check discovery.
+On an ownership conflict, inspect the reported path and reconcile it manually
+before retrying. Setup does not adopt or overwrite unmanaged files.
+If an apply fails partway, completed steps may remain; rerun after correcting
+the reported error. Use `agentfoundry status --global` to inspect local state.
 
-## Set up AUTO once
+## Advanced: set up AUTO manually
 
 Install the reviewed skills for the clients you use. These explicit, global
 commands work in PowerShell and POSIX shells. Replace `--apply --yes` with
