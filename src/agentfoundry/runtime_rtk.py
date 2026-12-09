@@ -33,9 +33,8 @@ def install(home: Path, source: Path, *, apply: bool) -> None:
         _put(target, None, data)
 
 
-def run(home: Path, command: str, *, raw: bool) -> int:
-    executable = binary(home)
-    cwd = safe_path(Path.cwd())
+def local_git(cwd: Path) -> tuple[str, dict[str, str]]:
+    safe_path(cwd)
     if os.name == "nt" and any(present(cwd / ("git" + suffix)) for suffix in (".exe", ".cmd", ".bat", ".com")):
         raise ValueError("Refusing a Git launcher in the working directory")
     trusted_paths = [path for path in os.get_exec_path() if Path(path).is_absolute() and Path(path) != cwd]
@@ -43,12 +42,6 @@ def run(home: Path, command: str, *, raw: bool) -> int:
     if not git or not Path(git).is_absolute():
         raise ValueError("An installed Git executable is required")
     safe_path(Path(git))
-    if raw:
-        args = [git, *COMMANDS[command]]
-    else:
-        if hashlib.sha256(read_regular(executable)).hexdigest() != DIGEST:
-            raise ValueError("The local RTK executable differs from the approved pin")
-        args = [str(executable), "git", *COMMANDS[command]]
     # Runs within the caller's permissions. Disable Git hooks that may be read by these commands.
     env = os.environ.copy()
     env.update(RTK_TELEMETRY_DISABLED="1", GIT_OPTIONAL_LOCKS="0", GIT_CONFIG_COUNT="1",
@@ -57,8 +50,17 @@ def run(home: Path, command: str, *, raw: bool) -> int:
     env.pop("GIT_CONFIG_PARAMETERS", None)
     # RTK resolves Git via PATH. Put the same vetted Git first and omit relative entries.
     env["PATH"] = os.pathsep.join([str(Path(git).parent), *trusted_paths])
+    return git, env
+
+
+def run(home: Path, command: str, *, raw: bool) -> int:
+    executable = binary(home)
+    git, env = local_git(Path.cwd())
     if raw:
-        return subprocess.run(args, env=env, check=False).returncode
+        return subprocess.run([git, *COMMANDS[command]], env=env, check=False).returncode
+    if hashlib.sha256(read_regular(executable)).hexdigest() != DIGEST:
+        raise ValueError("The local RTK executable differs from the approved pin")
+    args = [str(executable), "git", *COMMANDS[command]]
     # The Windows pin otherwise falls back to cwd/rtk/history.db in some hosts.
     with TemporaryDirectory(prefix="agentfoundry-rtk-") as temp:
         env.update(RTK_DB_PATH=str(Path(temp) / "history.db"), RTK_SUPPRESS_HOOK_WARNING="1")

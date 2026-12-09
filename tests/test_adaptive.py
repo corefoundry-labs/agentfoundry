@@ -28,6 +28,116 @@ def submit(project, agent="codex", prompt="Review this code diff", turn="first")
                 prompt=prompt, **{runtime.TURN_FIELDS[agent]: turn})
 
 
+def test_cli_global_configuration_defaults_to_both_clients(workspace, monkeypatch, capsys):
+    _, home = workspace
+    monkeypatch.setattr("pathlib.Path.home", classmethod(lambda cls: home))
+    monkeypatch.setattr(adaptive, "native_gate", lambda *_: None)
+    command = ["feature", "enable", "adaptive-model-routing", "--mode", "NATIVE"]
+    assert main(command) == 0
+    assert set(json.loads(capsys.readouterr().out)) == {"codex", "claude"}
+    assert not list(home.iterdir())
+    assert main([*command, "--apply", "--yes"]) == 0
+    assert all(adaptive.status(home, None, agent)["mode"] == "NATIVE" for agent in ("codex", "claude"))
+
+
+@pytest.mark.parametrize(("agent", "variable"), [("codex", "CODEX_HOME"), ("claude", "CLAUDE_CONFIG_DIR")])
+def test_global_ownership_is_bound_to_client_discovery_root(workspace, monkeypatch, agent, variable):
+    project, home = workspace
+    monkeypatch.setattr(adaptive, "native_gate", lambda *_: None)
+    client = home / "custom-client"
+    monkeypatch.setenv(variable, str(client))
+    adaptive.configure(home, None, agent, "NATIVE", apply=True)
+    assert len(list((client / "agents").iterdir())) == 5
+    monkeypatch.delenv(variable)
+    assert adaptive.status(home, project, agent)["effective_mode"] == "OFF"
+    adaptive.configure(home, None, agent, "OFF", apply=True)
+    assert len(list((client / "agents").iterdir())) == 5
+    monkeypatch.setenv(variable, str(client))
+    adaptive.configure(home, None, agent, "OFF", apply=True)
+    assert not (client / "agents").exists()
+    assert client.is_dir()
+
+
+@pytest.mark.parametrize("agent", ["codex", "claude"])
+def test_global_native_is_inherited_and_project_exceptions_are_reversible(workspace, monkeypatch, capsys, agent):
+    project, home = workspace
+    monkeypatch.setattr("pathlib.Path.home", classmethod(lambda cls: home))
+    monkeypatch.setattr(adaptive, "native_gate", lambda *_: None)
+    feature = "adaptive-model-routing"
+    enable = ["feature", "enable", feature, "--agent", agent, "--mode", "NATIVE"]
+    assert main(enable) == 0
+    assert not list(home.iterdir())
+    assert main([*enable, "--apply", "--yes"]) == 0
+    assert len(list((home / f".{agent}" / "agents").iterdir())) == 5
+    fresh = home / "unrelated-parent" / "fresh"
+    fresh.mkdir(parents=True)
+    # Definitions outside the AUTO project root must not interfere with inheritance.
+    ancestor_agents = fresh.parent / f".{agent}" / "agents"
+    ancestor_agents.mkdir(parents=True)
+    extension = ".toml" if agent == "codex" else ".md"
+    (ancestor_agents / ("agentfoundry-amr-reviewer" + extension)).write_text("outside the project")
+    for folder in (project, fresh):
+        assert not (folder / f".{agent}").exists()
+        assert adaptive.status(home, folder, agent)["source"] == "global"
+        assert "agentfoundry-amr-reviewer" in str(runtime.event(agent, submit(folder, agent, turn=folder.name), home))
+
+    turn = submit(project, agent, turn=project.name)
+    child = dict(turn, hook_event_name="SubagentStart", agent_id="global-child",
+                 agent_type="agentfoundry-amr-reviewer")
+    runtime.event(agent, child, home)
+    assert len(adaptive_metrics.rows(home / ".agentfoundry" / "metrics.sqlite")["subagents"]) == 1
+
+    local = ["feature", "disable", feature, "--agent", agent, "--project", str(project)]
+    assert main([*local, "--apply", "--yes"]) == 0
+    assert adaptive.status(home, project, agent)["source"] == "project"
+    assert "agentfoundry-amr" not in str(runtime.event(agent, turn, home))
+    assert main([*local, "--inherit", "--apply", "--yes"]) == 0
+    assert "agentfoundry-amr-reviewer" in str(runtime.event(agent, turn, home))
+
+    adaptive.configure(home, project, agent, "SHADOW", apply=True)
+    assert adaptive.status(home, project, agent)["effective_mode"] == "SHADOW"
+    assert "agentfoundry-amr" not in str(runtime.event(agent, turn, home))
+    runtime_config.project_policy(home, fresh, False, apply=True)
+    assert adaptive.status(home, fresh, agent)["effective_mode"] == "OFF"
+    assert runtime.event(agent, submit(fresh, agent), home) == {}
+    adaptive.configure(home, None, agent, "OFF", apply=True)
+    assert adaptive.status(home, None, agent)["effective_mode"] == "OFF"
+    assert adaptive.status(home, project, agent)["effective_mode"] == "SHADOW"
+
+
+@pytest.mark.parametrize("agent", ["codex", "claude"])
+def test_global_native_refuses_collisions_and_drift(workspace, monkeypatch, agent):
+    project, home = workspace
+    monkeypatch.setattr(adaptive, "native_gate", lambda *_: None)
+    adaptive.configure(home, None, agent, "NATIVE", apply=True)
+    prompt = "Review this code diff"
+    nested = project / "nested"
+    nested.mkdir()
+    plan = runtime.explain(prompt, nested, agent, home)["adaptive_model_routing"]
+    assert plan["action"] == "delegate"
+    extension = ".toml" if agent == "codex" else ".md"
+    local = nested / f".{agent}" / "agents" / ("foreign" + extension)
+    local.parent.mkdir(parents=True)
+    local.write_text('name = "agentfoundry-amr-reviewer"\n' if agent == "codex" else
+                     '---\nname: agentfoundry-amr-reviewer\n---\n')
+    plan = runtime.explain(prompt, nested, agent, home)["adaptive_model_routing"]
+    assert plan["action"] == "direct" and plan["reason"] == "native_unavailable"
+    local.unlink()
+
+    adaptive.configure(home, project, agent, "NATIVE", apply=True)
+    assert adaptive.status(home, project, agent)["source"] == "project"
+    assert runtime.explain(prompt, project, agent, home)["adaptive_model_routing"]["action"] == "delegate"
+    adaptive.configure(home, project, agent, "INHERIT", apply=True)
+    assert adaptive.status(home, project, agent)["source"] == "global"
+    assert not (project / f".{agent}").exists()
+    global_file = home / f".{agent}" / "agents" / ("agentfoundry-amr-reviewer" + extension)
+    global_file.write_text("modified")
+    assert runtime.explain(prompt, project, agent, home)["adaptive_model_routing"]["action"] == "direct"
+    with pytest.raises(ValueError, match="Managed file missing or changed"):
+        adaptive.configure(home, None, agent, "OFF", apply=True)
+    assert global_file.read_text() == "modified"
+
+
 def test_modes_reuse_auto_without_changing_verification(workspace):
     project, home = workspace
     prompt = "Review this code diff"

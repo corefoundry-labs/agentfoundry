@@ -9,7 +9,7 @@ from importlib.metadata import version
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import adaptive, adaptive_metrics, auto, harness, model_registry, native, runtime, runtime_config, runtime_rtk, telemetry
+from . import adaptive, adaptive_metrics, auto, harness, insights, model_registry, native, runtime, runtime_config, runtime_rtk, telemetry
 from .adapters import AGENTS, find_project, log_dir
 from .filesystem import read_regular
 from .guardian import Guardian
@@ -90,13 +90,15 @@ def parser() -> argparse.ArgumentParser:
     for action in ("status", "probe", "enable", "disable"):
         adaptive_command = feature.add_parser(action)
         adaptive_command.add_argument("feature", choices=("adaptive-model-routing",))
-        adaptive_command.add_argument("--agent", choices=AGENTS, required=True)
-        adaptive_command.add_argument("--project", type=Path, required=True)
+        adaptive_command.add_argument("--agent", choices=AGENTS, help="Limit global configuration to one client.")
+        adaptive_command.add_argument("--project", type=Path, help="Override or inspect a project. Default: global scope.")
         if action in {"enable", "disable"}:
             mutation_intent(adaptive_command)
         if action == "enable":
             adaptive_command.add_argument("--mode", type=str.upper, choices=("SHADOW", "NATIVE"), default="SHADOW")
-            adaptive_command.add_argument("--registry", type=Path, help="Project-client model registry JSON.")
+            adaptive_command.add_argument("--registry", type=Path, help="Model registry JSON for this client and scope.")
+        if action == "disable":
+            adaptive_command.add_argument("--inherit", action="store_true", help="Remove the override for --project.")
     explanation = commands.add_parser("explain")
     explanation.add_argument("prompt", nargs="?", help="Read the task from stdin if omitted")
     explanation.add_argument("--agent", choices=AGENTS, default="codex")
@@ -221,31 +223,40 @@ def _skills(args, catalog: Registry):
 def run(args):
     if args.command == "feature":
         home = Path.home()
-        cwd = args.project.absolute()
-        # Use the same project boundary as the AUTO hook.
-        root, _ = auto.detect(cwd)
-        project = root or cwd
-        if args.action == "status":
-            return adaptive.status(home, project, args.agent)
-        if args.action == "probe":
-            result = adaptive.status(home, project, args.agent)
-            return {**result, "capabilities": model_registry.probe(home, project, args.agent),
-                    "runtime_hooks": runtime_config.status(home, include_launcher=True)[args.agent]}
+        project = None
+        registry_path = getattr(args, "registry", None)
+        if not args.agent and (args.project is not None or registry_path is not None):
+            raise ValueError("--project and --registry require --agent")
+        agents = (args.agent,) if args.agent else AGENTS
+        if args.project is not None:
+            cwd = args.project.absolute()
+            # Use the same project boundary as the AUTO hook.
+            root, _ = auto.detect(cwd)
+            project = root or cwd
+        if args.action in {"status", "probe"}:
+            result = {agent: adaptive.status(home, project, agent) for agent in agents}
+            if args.action == "probe":
+                hooks = runtime_config.status(home, include_launcher=True)
+                for agent, info in result.items():
+                    info.update(capabilities=model_registry.probe(home, project, agent), runtime_hooks=hooks[agent])
+            return result[args.agent] if args.agent else result
         if args.yes and not args.apply:
             raise ValueError("--yes requires --apply")
         registry = None
-        mode = args.mode if args.action == "enable" else "OFF"
-        if getattr(args, "registry", None):
-            data = json.loads(read_regular(args.registry.absolute()), object_pairs_hook=unique_object)
+        mode = args.mode if args.action == "enable" else "INHERIT" if args.inherit else "OFF"
+        if mode == "INHERIT" and project is None:
+            raise ValueError("--inherit requires --project")
+        if registry_path is not None:
+            data = json.loads(read_regular(registry_path.absolute()), object_pairs_hook=unique_object)
             if data is None:
                 raise ValueError("Registry must be an object")
             registry = model_registry.registry(args.agent, data)
-        plan = adaptive.configure(home, project, args.agent, mode, registry)
-        if require_confirmation(args, plan):
-            return adaptive.configure(home, project, args.agent, mode, registry, apply=True)
-        if args.apply:
+        plans = {agent: adaptive.configure(home, project, agent, mode, registry) for agent in agents}
+        if require_confirmation(args, plans[args.agent] if args.agent else plans):
+            plans = {agent: adaptive.configure(home, project, agent, mode, registry, apply=True) for agent in agents}
+        elif args.apply:
             raise ValueError("Operation cancelled")
-        return plan
+        return plans[args.agent] if args.agent else plans
     if args.command in {"enable", "disable"}:
         if args.yes and not args.apply:
             raise ValueError("--yes requires --apply")
@@ -314,6 +325,7 @@ def run(args):
             result["runtime"] = automatic
             if args.by == "session":
                 result["runtime_turns"] = runtime.metrics(db, **scope, by_turn=True)
+        result["insights"] = insights.report(db, **scope)
         if not rows and not automatic:
             filtered = any(value is not None for value in (args.agent, args.model, args.session, args.project))
             result["message"] = ("No observed metrics match the filters." if filtered else
@@ -347,9 +359,11 @@ def run(args):
         project = None if getattr(args, "global_scope", False) else current_project(args.project)
         if args.command == "status":
             result = project_status(project, catalog)
-            result["runtime"] = runtime_config.status(Path.home())
+            home = Path.home()
+            result["runtime"] = runtime_config.status(home)
             if project is not None:
-                result["runtime_project_enabled"] = runtime_config.project_enabled(Path.home(), project)
+                result["runtime_project_enabled"] = runtime_config.project_enabled(home, project)
+            result["features"] = feature_states(home, project, result)
             if args.probe:
                 if project is None:
                     with TemporaryDirectory(prefix="agentfoundry-global-status-") as directory:
@@ -402,6 +416,24 @@ def probe_status(project: Path, catalog: Registry, result: dict) -> None:
             evidence["discovery"] = native.probe(project, agent, expected, inherited=global_matches(catalog, agent))
 
 
+def feature_states(home: Path, project: Path | None, result: dict) -> dict:
+    features = {}
+    for agent, hooks in result["runtime"].items():
+        enabled = hooks["configured"] and result.get("runtime_project_enabled", True)
+        try:
+            model = adaptive.status(home, project, agent)
+            amr = {key: model[key] for key in ("source", "mode", "effective_mode", "pending_mode")}
+        except (OSError, ValueError, RecursionError):
+            amr = dict(source=None, mode=None, effective_mode=None, pending_mode=None)
+        features[agent] = {
+            "auto": dict(configured=hooks["configured"], enabled=enabled, execution=hooks["execution"]),
+            "amr": {**amr, "hook_events_configured": hooks.get("adaptive_events", False)},
+            "skill_composition": dict(enabled=enabled, activation="eligible AUTO routes"),
+            "context_router": dict(enabled=enabled, activation="eligible repository tasks", actual_context=None),
+        }
+    return features
+
+
 def show_status(result: dict) -> None:
     print(f"AgentFoundry status | {result['project'] or 'global'}")
     if result.get("profile"):
@@ -425,6 +457,13 @@ def show_status(result: dict) -> None:
         hook_state = result["runtime"][agent]
         print(f"  AUTO hooks: {'configured' if hook_state['configured'] else 'not configured'} "
               f"({hook_state['execution']})")
+        features = result["features"][agent]
+        amr = features["amr"]
+        print(f"  AMR: {amr['effective_mode'] or 'unavailable'} ({amr['source'] or 'unknown source'})"
+              f"; lifecycle hooks {'configured' if amr['hook_events_configured'] else 'not configured'}")
+        for key, label in (("skill_composition", "Skill Composition"), ("context_router", "Context Router")):
+            feature = features[key]
+            print(f"  {label}: {feature['activation'] if feature['enabled'] else 'inactive in this scope'} (policy)")
         for key in ("drifted", "missing"):
             if row[key]:
                 print(f"  {key.capitalize()}: {', '.join(row[key])}")
@@ -447,12 +486,62 @@ def show_summary(result: dict) -> None:
         _show_usage_rows([{key: value for key, value in row.items() if key != "skills_recommended"} for row in turns])
     if turns or rows and "run_id" in rows[0]:
         print("Use --json for full pseudonymous session and turn IDs.")
-    for row in [] if turns else result.get("runtime", []):
-        recommended = ", ".join(row["skills_recommended"]) or "-"
-        observed = ", ".join(row["skills_observed"] or []) if row["skills_observed"] is not None else "unavailable"
-        duration = row["duration_ms"] if row["duration_ms"] is not None else "-"
-        print(f"AUTO {row['agent']} {row['profile']} | {row['router_calls']} route(s) | {duration} ms "
-              f"| recommended {recommended} | observed {observed}")
+    _show_insights(result["insights"])
+
+
+def _count_labels(counts: dict | None) -> str:
+    if counts is None:
+        return "unavailable"
+    ranked = sorted(counts, key=lambda name: (-counts[name], name))
+    return ", ".join(f"{name} {counts[name]}" for name in ranked[:6]) or "none recorded"
+
+
+def _show_insights(report: dict) -> None:
+    if report["model_filter_basis"]:
+        print("Model filter matches observed parent sessions, not recommendations or child models.")
+    for agent, data in report["clients"].items():
+        auto, amr, context, usage = (data[key] for key in ("auto", "amr", "context", "usage"))
+        print(f"\nInsights | {agent}")
+        if not (auto["turns"] or amr["decisions"] or amr["children_invoked"] or amr["children_stopped"]
+                or usage["observed_sessions"]):
+            print("  No matching evidence.")
+            continue
+        print(f"  AUTO: {auto['turns']} routed turns, {auto['composed_turns']} with multiple skills; "
+              f"duration {auto['duration_ms'] if auto['duration_ms'] is not None else 'unavailable'} ms "
+              f"({auto['timed_turns']} timed)")
+        print(f"  Skills recommended (turns): {_count_labels(auto['skills_recommended_by_turn'])}")
+        print(f"  Skills observed (sessions): {_count_labels(auto['skills_observed_by_session'])} "
+              f"({auto['skill_sampled_sessions']} sampled)")
+        print(f"  AMR recommendations: {_count_labels(amr['decisions'])}; "
+              f"{amr['advanced_recommendations']} advanced-tier recommendations")
+        print(f"  Models recommended: {_count_labels(amr['models_recommended'])}")
+        print(f"  Models observed: sessions [{_count_labels(usage['models_observed'])}]; "
+              f"children [{_count_labels(amr['child_models_observed'])}]")
+        print(f"  Managed children: {amr['children_invoked']} starts, {amr['children_stopped']} stops; "
+              f"tokens {amr['child_tokens'] if amr['child_tokens'] is not None else 'unavailable'} "
+              f"({amr['children_with_tokens']} measured), "
+              f"duration {amr['child_duration_ms'] if amr['child_duration_ms'] is not None else 'unavailable'} ms "
+              f"({amr['children_with_duration']} timed)")
+        print(f"  Sessions with token fields: {usage['sessions_with_token_fields']}/{usage['observed_sessions']}; "
+              f"with duration: {usage['sessions_with_duration']}/{usage['observed_sessions']}")
+        print(f"  Context recommendations: {_count_labels(context['recommendations'])}; "
+              f"{context['paths']} paths ({context['changed_paths']} changed)")
+        knowledge = data["knowledge"]
+        print(f"  Knowledge reuse: {knowledge['references_suggested']} references suggested, "
+              f"{knowledge['metadata_cache_hits']} metadata cache hits, "
+              f"{knowledge['obsolete_excluded']} obsolete excluded; use not verified")
+        for week in data["weeks"]:
+            print(f"  Week {week['week_start_utc']} UTC: {week.get('observed_sessions', 0)} observed sessions, "
+                  f"{week.get('auto_turns', 0)} routed turns")
+        if usage["sessions_without_start"]:
+            print(f"  Excluded from trend: {usage['sessions_without_start']} sessions without a start time")
+        for project in data["projects"][:6]:
+            print(f"  Project {project['project_id'][:12]}: {project.get('observed_sessions', 0)} observed sessions, "
+                  f"{project.get('auto_turns', 0)} routed turns")
+        if len(data["projects"]) > 6:
+            print("  Use --json for all project IDs and counts.")
+    for statement in report["limitations"]:
+        print(f"- {statement}")
 
 
 def _show_usage_rows(rows: list[dict]) -> None:

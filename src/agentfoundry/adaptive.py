@@ -1,4 +1,4 @@
-"""Project-scoped adaptive routing, native definitions and recoverable ownership."""
+"""Adaptive routing, native definitions and recoverable ownership."""
 import errno
 import json
 import re
@@ -27,21 +27,25 @@ HANDOFF = ("Include the objective, scope, relevant files and symbols, constraint
            "Keep the conversation history in the parent.")
 
 
-def _path(home: Path, project: Path, agent: str) -> Path:
-    return home / ".agentfoundry" / "adaptive" / f"{runtime_config._project_key(project)}-{agent}.json"
+def _path(home: Path, project: Path | None, agent: str) -> Path:
+    if project is None:
+        key = "global-" + runtime_config._project_key(runtime_config.client_dir(home, agent))
+    else:
+        key = runtime_config._project_key(project)
+    return home / ".agentfoundry" / "adaptive" / f"{key}-{agent}.json"
 
 
 def _selection(value: object) -> dict:
     if not isinstance(value, dict) or set(value) != {"mode", "models", "created_dirs"}:
         raise ValueError("Invalid adaptive ownership state")
-    if (value["mode"] not in MODES or not isinstance(value["models"], dict)
+    if (value["mode"] not in (*MODES, "INHERIT") or not isinstance(value["models"], dict)
             or type(value["created_dirs"]) is not int or not 0 <= value["created_dirs"] <= 2
             or value["mode"] != "NATIVE" and value["created_dirs"] != 0):
         raise ValueError("Invalid adaptive ownership state")
     return value
 
 
-def _state(home: Path, project: Path, agent: str) -> tuple[bytes | None, dict, dict | None]:
+def _state(home: Path, project: Path | None, agent: str) -> tuple[bytes | None, dict, dict | None]:
     raw, record = runtime_config._load(_path(home, project, agent))
     if raw is None:
         return None, {"mode": "OFF", "models": model_registry.registry(agent), "created_dirs": 0}, None
@@ -49,10 +53,22 @@ def _state(home: Path, project: Path, agent: str) -> tuple[bytes | None, dict, d
         raise ValueError("Invalid adaptive ownership receipt")
     current = _selection(record["current"])
     pending = _selection(record["pending"]) if record["pending"] is not None else None
+    if current["mode"] == "INHERIT" or (project is None and pending and pending["mode"] == "INHERIT"):
+        raise ValueError("Invalid adaptive inheritance state")
     for item in (current, pending):
         if item is not None:
+            if project is None and item["created_dirs"] > 1:
+                raise ValueError("Invalid global adaptive directory ownership")
             model_registry.registry(agent, item["models"])
     return raw, current, pending
+
+
+def _effective(home: Path, project: Path | None, agent: str) -> tuple[Path | None, dict, dict | None]:
+    raw, current, pending = _state(home, project, agent)
+    if project is None or raw is not None:
+        return project, current, pending
+    _, current, pending = _state(home, None, agent)
+    return None, current, pending
 
 
 def _definition(agent: str, role: str, models: dict) -> bytes:
@@ -83,15 +99,15 @@ def _definition(agent: str, role: str, models: dict) -> bytes:
     return ("\n".join(lines) + "\n").encode()
 
 
-def _folder(project: Path, agent: str) -> Path:
-    return project / f".{agent}" / "agents"
+def _folder(home: Path, project: Path | None, agent: str) -> Path:
+    return (runtime_config.client_dir(home, agent) if project is None else project / f".{agent}") / "agents"
 
 
-def _files(project: Path, agent: str, state: dict) -> dict[Path, bytes]:
+def _files(folder: Path, agent: str, state: dict) -> dict[Path, bytes]:
     if state["mode"] != "NATIVE":
         return {}
     extension = ".toml" if agent == "codex" else ".md"
-    return {_folder(project, agent) / (PREFIX + role + extension): _definition(agent, role, state["models"])
+    return {folder / (PREFIX + role + extension): _definition(agent, role, state["models"])
             for role in ROLES}
 
 
@@ -127,6 +143,8 @@ def _check_names(folder: Path, agent: str, owned: dict) -> None:
             path = directory / name
             if path.suffix.lower() != extension or path in owned:
                 continue
+            if path.stem.casefold() in reserved:
+                raise ValueError(f"Unmanaged native agent name collision: {path}")
             if safe_path(path).stat().st_size > 256 * 1024:
                 raise ValueError(f"Agent definition exceeds the inspection limit: {path}")
             raw = _read_optional(path)
@@ -144,17 +162,16 @@ def _check_names(folder: Path, agent: str, owned: dict) -> None:
                 match = next((m for line in header if (m := re.fullmatch(
                     r"""name\s*:\s*['"]?([\w-]+)['"]?\s*(?:#.*)?""", line))), None)
                 declared = match[1] if match else None
-            if path.stem.casefold() in reserved or isinstance(declared, str) and declared.casefold() in reserved:
+            if isinstance(declared, str) and declared.casefold() in reserved:
                 raise ValueError(f"Unmanaged native agent name collision: {path}")
 
 
-def _finish(project: Path, agent: str, current: dict, pending: dict, *, recovering=False) -> None:
-    before, after = _files(project, agent, current), _files(project, agent, pending)
+def _finish(folder: Path, agent: str, current: dict, pending: dict, *, recovering=False) -> None:
+    before, after = _files(folder, agent, current), _files(folder, agent, pending)
     observed = _preflight(before, after, recovering=recovering)
     for path, raw in observed.items():
         runtime_config._apply_settings(path, raw, after.get(path))
     if not after:
-        folder = _folder(project, agent)
         for directory in (folder, folder.parent)[:current["created_dirs"]]:
             try:
                 safe_path(directory).rmdir()
@@ -165,38 +182,44 @@ def _finish(project: Path, agent: str, current: dict, pending: dict, *, recoveri
                     raise
 
 
-def _receipt(path: Path, raw: bytes | None, current: dict, pending=None) -> None:
+def _receipt(path: Path, raw: bytes | None, current: dict, pending=None, *, global_scope: bool) -> None:
     value = {"schema": 1, "current": current, "pending": pending}
-    updated = None if current["mode"] == "OFF" and pending is None else runtime_config._data(value)
+    remove = current["mode"] == ("OFF" if global_scope else "INHERIT") and pending is None
+    updated = None if remove else runtime_config._data(value)
     runtime_config._apply_settings(path, raw, updated)
 
 
-def _validate_scope(home: Path, project: Path, agent: str) -> None:
-    if agent not in AGENTS or project == home or not safe_path(project).is_dir():
+def _validate_scope(home: Path, project: Path | None, agent: str) -> None:
+    if agent not in AGENTS or (project is not None and (project == home or not safe_path(project).is_dir())):
         raise ValueError("Select an explicit local project directory and client")
 
 
-def status(home: Path, project: Path, agent: str) -> dict:
+def status(home: Path, project: Path | None, agent: str) -> dict:
     _validate_scope(home, project, agent)
-    _, current, pending = _state(home, project, agent)
-    enabled = runtime_config.project_enabled(home, project)
-    return {"feature": "adaptive-model-routing", "agent": agent, "project": str(project),
+    source, current, pending = _effective(home, project, agent)
+    enabled = project is None or runtime_config.project_enabled(home, project)
+    return {"feature": "adaptive-model-routing", "agent": agent, "project": str(project) if project else None,
+            "source": "project" if source is not None else "global",
             "mode": current["mode"], "registry": current["models"],
             "pending_mode": pending["mode"] if pending else None,
             "project_enabled": enabled, "effective_mode": current["mode"] if enabled and pending is None else "OFF",
-            "files": [str(path) for path in _files(project, agent, current)]}
+            "files": [str(path) for path in _files(_folder(home, source, agent), agent, current)]}
 
 
-def configure(home: Path, project: Path, agent: str, mode: str, models=None, *, apply=False) -> dict:
+def configure(home: Path, project: Path | None, agent: str, mode: str, models=None, *, apply=False) -> dict:
     _validate_scope(home, project, agent)
-    if mode not in MODES:
+    global_scope = project is None
+    if mode not in MODES and (global_scope or mode != "INHERIT"):
         raise ValueError("Invalid adaptive mode")
-    if mode != "OFF" and not runtime_config.project_enabled(home, project):
+    if project is not None and mode in {"NATIVE", "SHADOW"} and not runtime_config.project_enabled(home, project):
         raise ValueError("AUTO is disabled for this project")
     path = _path(home, project, agent)
+    folder = _folder(home, project, agent)
+    if not global_scope and folder == _folder(home, None, agent):
+        raise ValueError("Project and global native discovery directories overlap")
     if mode == "NATIVE":
         # Do the bounded capability probe outside the writer transaction.
-        _, active, interrupted = _state(home, project, agent)
+        _, active, interrupted = _effective(home, project, agent)
         approved = model_registry.registry(agent, models if models is not None else (interrupted or active)["models"])
         native_gate(home, project, agent, approved)
     else:
@@ -205,40 +228,53 @@ def configure(home: Path, project: Path, agent: str, mode: str, models=None, *, 
     def operation() -> dict:
         raw, current, interrupted = _state(home, project, agent)
         if interrupted and apply:
-            _finish(project, agent, current, interrupted, recovering=True)
-            _receipt(path, raw, interrupted)
+            _finish(folder, agent, current, interrupted, recovering=True)
+            _receipt(path, raw, interrupted, global_scope=global_scope)
             raw, current, interrupted = _state(home, project, agent)
         base = interrupted or current
-        registry = model_registry.registry(agent, models if models is not None else base["models"])
+        default = base["models"]
+        if raw is None and not global_scope and mode in {"NATIVE", "SHADOW"} and models is None:
+            _, inherited, pending_global = _state(home, None, agent)
+            default = (pending_global or inherited)["models"]
+        registry = model_registry.registry(agent, models if models is not None else default)
         if approved is not None and approved != registry:
             raise ValueError("Registry changed during native capability verification. Retry.")
-        folder = _folder(project, agent)
-        missing = sum(_read_directory(directory) is False for directory in (folder, folder.parent))
-        owned_dirs = (base["created_dirs"] if base["mode"] == "NATIVE" else missing) if mode == "NATIVE" else 0
+        owned_dirs = 0
+        if mode == "NATIVE":
+            if base["mode"] == "NATIVE":
+                owned_dirs = base["created_dirs"]
+            else:
+                directories = (folder,) if global_scope else (folder, folder.parent)
+                owned_dirs = sum(not _read_directory(directory) for directory in directories)
         next_state = {"mode": mode, "models": registry, "created_dirs": owned_dirs}
-        before, after = _files(project, agent, base), _files(project, agent, next_state)
+        before, after = _files(folder, agent, base), _files(folder, agent, next_state)
         if interrupted:
-            _preflight(_files(project, agent, current), before, recovering=True)
+            _preflight(_files(folder, agent, current), before, recovering=True)
         else:
             _preflight(before, after)
         if mode == "NATIVE":
             _check_names(folder, agent, before)
-            _check_names(runtime_config.client_dir(home, agent) / "agents", agent, {})
+            if not global_scope:
+                _check_global_names(home, agent)
         changes = [{"path": str(target), "action": "remove" if target not in after else
                     "create" if target not in before else "unchanged" if before[target] == after[target] else "update"}
                    for target in dict.fromkeys((*before, *after))]
-        if apply and next_state != current and (mode != "OFF" or current["mode"] != "OFF"):
-            _receipt(path, raw, current, next_state)
+        remove = mode == ("OFF" if global_scope else "INHERIT")
+        changed = raw is not None if remove else raw is None or next_state != current
+        if apply and changed:
+            _receipt(path, raw, current, next_state, global_scope=global_scope)
             journal = _read_optional(path)
             try:
-                _finish(project, agent, current, next_state)
+                _finish(folder, agent, current, next_state)
             except (OSError, ValueError):
                 # Undo only files matching either journaled version. Unknown edits remain untouched.
-                _finish(project, agent, next_state, current, recovering=True)
-                _receipt(path, journal, current)
+                _finish(folder, agent, next_state, current, recovering=True)
+                _receipt(path, journal, current if raw is not None or global_scope else
+                         {**current, "mode": "INHERIT"}, global_scope=global_scope)
                 raise
-            _receipt(path, journal, next_state)
-        return {"feature": "adaptive-model-routing", "agent": agent, "project": str(project), "mode": mode,
+            _receipt(path, journal, next_state, global_scope=global_scope)
+        return {"feature": "adaptive-model-routing", "agent": agent, "project": str(project) if project else None,
+                "scope": "global" if global_scope else "project", "mode": mode,
                 "registry": registry, "applied": apply, "files": changes,
                 "pending_recovery": interrupted is not None}
 
@@ -259,10 +295,38 @@ def _read_directory(directory: Path) -> bool:
     return False
 
 
+def _check_global_names(home: Path, agent: str) -> dict[Path, bytes]:
+    _, current, pending = _state(home, None, agent)
+    if pending is not None:
+        raise ValueError("Global adaptive configuration has a pending change")
+    folder = _folder(home, None, agent)
+    files = _files(folder, agent, current)
+    _preflight(files, files)
+    _check_names(folder, agent, files)
+    return files
+
+
+def _check_native_role(home: Path, source: Path | None, project: Path, cwd: Path,
+                       agent: str, state: dict, role: str) -> None:
+    folder = _folder(home, source, agent)
+    global_folder = _folder(home, None, agent)
+    global_files = _check_global_names(home, agent)
+    files = _files(folder, agent, state)
+    target = next((path for path in files if path.stem == PREFIX + role), None)
+    if target is None or (source is None and global_files != files) or _read_optional(target) != files[target]:
+        raise ValueError("Managed native definition unavailable")
+    for directory in (cwd, *cwd.parents):
+        local = _folder(home, directory, agent)
+        if local != global_folder:
+            _check_names(local, agent, files if local == folder else {})
+        if directory == project:
+            break
+
+
 def recommend(home: Path, project: Path, agent: str, classification: dict, route: dict | None, *, cwd: Path) -> dict | None:
     if route is None:
         return None
-    _, state, pending = _state(home, project, agent)
+    source, state, pending = _effective(home, project, agent)
     if pending is not None or state["mode"] == "OFF" or not runtime_config.project_enabled(home, cwd):
         return None
     task = classification["task"]
@@ -310,12 +374,7 @@ def recommend(home: Path, project: Path, agent: str, classification: dict, route
             if config["provider_configuration"] != "default" or config["disabled_in_settings"]:
                 raise ValueError("Native provider unavailable")
             if role is not None:
-                files = _files(project, agent, state)
-                path = next(path for path in files if path.stem == PREFIX + role)
-                _check_names(_folder(project, agent), agent, files)
-                _check_names(runtime_config.client_dir(home, agent) / "agents", agent, {})
-                if _read_optional(path) != files[path]:
-                    raise ValueError("Managed native definition unavailable")
+                _check_native_role(home, source, project, cwd, agent, state, role)
         except (OSError, ValueError, RecursionError):
             action, role, tier, reason = "direct", None, None, "native_unavailable"
     model = state["models"].get(tier, {})

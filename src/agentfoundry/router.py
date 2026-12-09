@@ -89,7 +89,9 @@ def _resolve_skills(selected: list[str], agent: str, requested: str | None,
 
 def route(task: str, complexity: str, risk: str, agent: str, *, trivial: bool = False,
           registry: Registry | None = None, design_system: str | None = None,
-          preference: str | None = None, load_registry: Callable[[], Registry] | None = None) -> dict:
+          preference: str | None = None, load_registry: Callable[[], Registry] | None = None,
+          engineering_efficiency: bool = False, intent: str | None = None,
+          focus: str | None = None) -> dict:
     if task not in TASKS or complexity not in LEVELS or risk not in LEVELS or agent not in AGENTS:
         raise ValueError("Invalid routing inputs")
     if design_system not in {None, "corefoundry"}:
@@ -98,7 +100,9 @@ def route(task: str, complexity: str, risk: str, agent: str, *, trivial: bool = 
         raise ValueError("Unknown project profile")
 
     requested = TASK_SKILLS.get(task)
-    if risk == "high" or task == "audit" or preference == "DEEP_AUDIT":
+    if risk == "high" or task == "audit" or preference == "DEEP_AUDIT" or focus in {
+        "insecure-defaults", "sharp-edges",
+    }:
         profile, level = "DEEP_AUDIT", "L4"
     elif trivial and complexity == risk == "low" and requested is None:
         profile, level = "LIGHT", "L0"
@@ -128,6 +132,19 @@ def route(task: str, complexity: str, risk: str, agent: str, *, trivial: bool = 
         selected.append("multi-agent-handoff")
     if requested:
         selected.append(requested)
+    if profile != "LIGHT":
+        if task == "bug" and agent == "claude":
+            selected.append("systematic-debugging")
+        if task == "review" and focus is None:
+            selected.append("differential-review")
+        if focus == "property-based-testing":
+            selected.append("security-and-hardening")
+        if focus:
+            selected.append(focus)
+        elif engineering_efficiency and profile == "ENGINEERING" and risk == "low":
+            if intent == "feature development":
+                selected.append("incremental-implementation")
+            selected.extend(("ponytail", "caveman"))
 
     def catalog() -> Registry:
         if registry is not None:

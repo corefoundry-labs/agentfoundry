@@ -13,6 +13,19 @@ COMMIT = re.compile(r"[0-9a-f]{40}")
 PUBLIC_REPO = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+")
 STATUSES = {"approved", "candidate", "pending"}
 ACTIVATIONS = {"on-demand", "manual", "blocked"}
+REVIEWED_AUTO_SOURCES = {
+    "ponytail": "https://github.com/DietrichGebert/ponytail",
+    "caveman": "https://github.com/JuliusBrussee/caveman",
+    "systematic-debugging": "https://github.com/obra/superpowers",
+    "incremental-implementation": "https://github.com/addyosmani/agent-skills",
+    "security-and-hardening": "https://github.com/addyosmani/agent-skills",
+}
+TRAIL_OF_BITS = "https://github.com/trailofbits/skills"
+TRAIL_OF_BITS_SKILLS = {
+    "property-based-testing", "differential-review", "variant-analysis",
+    "sharp-edges", "insecure-defaults",
+}
+REVIEWED_AUTO_SOURCES.update(dict.fromkeys(TRAIL_OF_BITS_SKILLS, TRAIL_OF_BITS))
 BUNDLED_DATA = Path(__file__).resolve().parent / "data"
 FIELDS = {
     "id", "name", "origin", "repository", "revision", "sha256", "license",
@@ -103,9 +116,14 @@ class Registry:
         if entry.status == "approved":
             first_party = (entry.origin == "agentfoundry" and entry.repository == "."
                            and entry.revision == "sha256:" + (entry.sha256 or "") and entry.license)
+            reviewed_license = entry.license in {"MIT", "Apache-2.0"} or (
+                entry.license == "CC-BY-SA-4.0" and entry.repository == TRAIL_OF_BITS
+                and entry.id in TRAIL_OF_BITS_SKILLS
+            )
             reviewed = (entry.origin == "upstream-reviewed" and PUBLIC_REPO.fullmatch(entry.repository or "")
-                        and COMMIT.fullmatch(entry.revision or "") and entry.license in {"MIT", "Apache-2.0"}
-                        and entry.activation == "manual")
+                        and COMMIT.fullmatch(entry.revision or "") and reviewed_license
+                        and (entry.activation == "manual" or (entry.activation == "on-demand"
+                             and REVIEWED_AUTO_SOURCES.get(entry.id) == entry.repository)))
             if not ((first_party or reviewed) and entry.sha256 and entry.compatibility
                     and entry.activation != "blocked"):
                 raise ValueError(f"Approved capability lacks immutable review evidence: {entry.id}")
@@ -168,6 +186,7 @@ class Registry:
             marker = {
                 "MIT": b"Permission is hereby granted, free of charge",
                 "Apache-2.0": b"Apache License",
+                "CC-BY-SA-4.0": b"Attribution-ShareAlike 4.0 International",
             }[entry.license]
             if marker not in license_text:
                 raise ValueError(f"Missing reviewed license text: {identifier}")

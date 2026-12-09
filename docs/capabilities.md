@@ -1,6 +1,10 @@
 # Compatibility
 
-## Native AUTO in 1.1.1
+## Native AUTO
+
+The live CLI evidence below dates from 1.1.1. For 1.2.0, automated tests
+exercise native event payloads for both clients without model inference;
+that does not attest to live invocation inside the VS Code extensions.
 
 | Client surface | Status | Evidence |
 | --- | --- | --- |

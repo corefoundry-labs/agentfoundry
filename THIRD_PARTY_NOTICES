@@ -15,6 +15,15 @@ Each bundled directory under skills/ includes its original license.
 - Jesse Vincent, Superpowers (MIT)
   test-driven-development, verification-before-completion, and the local Markdown
   adaptation of systematic-debugging.
+- DietrichGebert, Ponytail (MIT)
+  Local Markdown adaptation of the full engineering mode.
+- Julius Brussee, Caveman (Apache-2.0)
+  Local Markdown adaptation for moderate chat concision. The upstream NOTICE
+  and legacy MIT notice are included in skills/caveman/.
+- Trail of Bits, Skills (CC-BY-SA-4.0)
+  Local defensive Markdown adaptations: property-based-testing,
+  differential-review, variant-analysis, sharp-edges, and insecure-defaults.
+  Upstream plugin commands, workflows, and executable resources are excluded.
 
 Optional external tools, client plugins, and catalog entries with candidate
 or blocked status are referenced by name. Their executables and skill content

@@ -19,6 +19,9 @@ BOOT_ENV = {
     "userprofile", "homedrive", "homepath", "programfiles", "programfiles(x86)", "programdata",
     "systemdrive", "home",
 }
+# "hooks" is accepted only because the probe's flag settings force disableAllHooks, which is
+# verified at runtime: any hook_* event from the child blocks the probe.
+USER_SETTINGS_ALLOWLIST = {"model", "theme", "autoUpdatesChannel", "enabledPlugins", "hooks"}
 EXTENSIONS = {"codex": "openai.chatgpt", "claude": "anthropic.claude-code"}
 
 
@@ -146,10 +149,16 @@ def _codex(client: Client, root: Path, expected: set[str], inherited: dict[str, 
     })
 
 
+def _no_hooks(event: dict) -> bool:
+    if str(event.get("subtype", "")).startswith("hook_"):
+        raise ValueError("Claude Code started a hook during discovery; probe aborted")
+    return event.get("type") == "control_response"
+
+
 def _claude(client: Client, expected: set[str]) -> list[str]:
     event = client.request([{"type": "control_request", "request_id": "agentfoundry-discovery",
                             "request": {"subtype": "initialize"}}],
-                           lambda value: value.get("type") == "control_response")
+                           _no_hooks)
     response = event.get("response", {})
     if response.get("subtype") != "success":
         raise ValueError("Claude Code rejected stream-json initialization")
@@ -186,9 +195,13 @@ def probe(root: Path, agent: str, expected: set[str], *,
                     enabled = set()
                     if user_settings.is_file():
                         user = json.loads(read_regular(user_settings))
-                        if set(user) - {"model", "theme", "autoUpdatesChannel", "enabledPlugins"}:
+                        if not isinstance(user, dict):
+                            raise ValueError("User settings must be a JSON object")
+                        rejected = sorted(str(name) for name in set(user) - USER_SETTINGS_ALLOWLIST)
+                        if rejected:
                             return {"surface": surface, "state": "blocked",
-                                    "reason": "User settings include fields outside the probe allowlist"}
+                                    "reason": "User settings include fields outside the probe allowlist: "
+                                              + ", ".join(rejected)}
                         enabled.update(user.get("enabledPlugins", {}))
                     manifest = home / "plugins" / "installed_plugins.json"
                     if manifest.is_file():
