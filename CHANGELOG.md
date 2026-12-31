@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.6.0
+
+- Add a local task ledger (`agentfoundry task`), capture of native usage from
+  hook transcripts, late transcript recovery and offline efficiency analysis.
+  Partial evidence stays out of the backtest dataset.
+- Compact AUTO and stdin workflow instructions while retaining routing and
+  verification requirements. Report emitted guidance size, estimated tokens,
+  repeated emissions and local timing separately from provider usage.
+- Security: resolve `codex`, `claude`, `git`, `node`, `uv` and `rtk` from
+  absolute PATH entries only. On Windows, earlier releases could pick up an
+  executable from the current directory. The client discovery probe also
+  ignores programs inside the project.
+- Fix a transcript reader loop on an unterminated line above the read limit.
+
+See the [release notes](docs/release-1.6.0.md) for upgrade, rollback and
+verification limits. Versions 1.3.0 to 1.5.0 were internal candidates.
+
 ## 1.2.1
 
 - Add global onboarding via `agentfoundry setup`, with client detection,

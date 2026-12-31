@@ -3,6 +3,7 @@ import ctypes
 import errno
 import hashlib
 import os
+import shutil
 import re
 import stat
 import struct
@@ -157,3 +158,11 @@ def move_exclusive(source: Path, target: Path) -> None:
             raise OSError(code, os.strerror(code), target)
     else:
         raise OSError(errno.ENOSYS, "Mutation requires Windows or Linux", target)
+
+
+def find_executable(name: str) -> str | None:
+    """Search absolute PATH entries only. Windows shutil.which(name) also tries the current directory."""
+    for folder in os.environ.get("PATH", os.defpath).split(os.pathsep):
+        if os.path.isabs(folder) and (found := shutil.which(os.path.join(folder, name))):
+            return found
+    return None

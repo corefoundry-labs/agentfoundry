@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agentfoundry"
-version = "1.2.1"
+version = "1.6.0"
 description = "Local skill governance, routing and measurement for coding agents"
 requires-python = ">=3.12"
 license = "Apache-2.0"
@@ -32,6 +32,7 @@ only-include = [
   "README.md", "LICENSE", "THIRD_PARTY_NOTICES", "CONTRIBUTING.md", "SECURITY.md",
   "CHANGELOG.md", "pyproject.toml", "uv.lock", "src", "tests", "docs",
   "skills", "skills.lock.json", "catalog", "tools/promote-global.py", "tools/rtk-windows.py",
+  "tools/compact_managed_blocks.py",
 ]
 
 [tool.pytest.ini_options]

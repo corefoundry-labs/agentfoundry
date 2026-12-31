@@ -1,7 +1,6 @@
 """JSON-first command line for local inspection and controlled mutations."""
 import argparse
 import json
-import shutil
 import sqlite3
 import sys
 from dataclasses import asdict
@@ -9,9 +8,9 @@ from importlib.metadata import version
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import adaptive, adaptive_metrics, auto, harness, insights, model_registry, native, runtime, runtime_config, runtime_rtk, setup, telemetry
+from . import adaptive, adaptive_metrics, auto, harness, insights, instructions, model_registry, native, runtime, runtime_config, runtime_rtk, setup, telemetry
 from .adapters import AGENTS, find_project, log_dir
-from .filesystem import read_regular
+from .filesystem import find_executable, read_regular
 from .guardian import Guardian
 from .project import global_matches, initialize, project_profile, project_status, promotion_plan, rollback_project
 from .registry import Registry, unique_object
@@ -75,6 +74,14 @@ def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="agentfoundry", description=__doc__)
     root.add_argument("--version", action="version", version="%(prog)s " + version("agentfoundry"))
     commands = root.add_subparsers(dest="command", required=True)
+    from . import tasks
+    tasks.parser(commands)
+    efficiency = commands.add_parser("efficiency", help="Offline trajectory analysis or JSON simulation")
+    efficiency.add_argument("action", choices=("history", "simulate", "evaluate", "backtest"))
+    efficiency.add_argument("--steps", action="store_true", help="Include usage intervals in history")
+    efficiency.add_argument("--db", type=Path)
+    for client in ("codex", "claude"):
+        efficiency.add_argument("--" + client, type=Path)
     commands.add_parser("doctor")
     onboarding = commands.add_parser("setup", help="Configure AgentFoundry globally for detected clients.")
     onboarding.add_argument("--agent", choices=(*AGENTS, "both"), help="Select clients (default: detected).")
@@ -108,6 +115,9 @@ def parser() -> argparse.ArgumentParser:
     explanation.add_argument("--agent", choices=AGENTS, default="codex")
     explanation.add_argument("--profile", choices=("AUTO", *PROFILES), default="AUTO")
     explanation.add_argument("--project", type=Path)
+    workflow = commands.add_parser("workflow", help="Route a task read from standard input when AUTO guidance is absent.")
+    workflow.add_argument("--agent", choices=AGENTS, required=True)
+    workflow.add_argument("--project", type=Path)
     hook = commands.add_parser("runtime-hook")
     hook.add_argument("agent", choices=AGENTS)
     rtk = commands.add_parser("rtk")
@@ -225,6 +235,18 @@ def _skills(args, catalog: Registry):
 
 
 def run(args):
+    if args.command == "task":
+        from . import tasks
+        return tasks.run(args, database_path(args.db))
+    if args.command == "efficiency":
+        from . import efficiency
+        if args.action == "history":
+            from .trajectories import history
+            return history(database_path(args.db), args.codex, args.claude, args.steps)
+        data = sys.stdin.read(1048577)
+        if len(data) > 1048576:
+            raise ValueError("Scenario too large")
+        return efficiency.analyze(args.action, json.loads(data, object_pairs_hook=unique_object))
     if args.command == "feature":
         home = Path.home()
         project = None
@@ -280,8 +302,14 @@ def run(args):
             operation = lambda apply: runtime_config.project_policy(home, root or cwd, enable, apply=apply)
         else:
             def operation(apply):
+                instruction_plan = []
+                if not adaptive_events:
+                    instruction_plan = [instructions.configure(home, agent, enable) for agent in agents]
                 result = runtime_config.configure(home, agents, enable, launcher, apply=apply,
                                                   adaptive_events=adaptive_events)
+                if apply and not adaptive_events:
+                    instruction_plan = [instructions.configure(home, agent, enable, apply=True) for agent in agents]
+                result["instructions"] = instruction_plan
                 if rtk is not None:
                     result["rtk"] = str(runtime_rtk.binary(home))
                 return result
@@ -300,6 +328,11 @@ def run(args):
         prompt = args.prompt if args.prompt is not None else sys.stdin.read(runtime.MAX_INPUT)
         cwd = args.project.absolute() if args.project else Path.cwd()
         return runtime.explain(prompt, cwd, args.agent, Path.home(), profile=args.profile)
+    if args.command == "workflow":
+        prompt = sys.stdin.read(runtime.MAX_INPUT + 1)
+        if len(prompt) > runtime.MAX_INPUT:
+            raise ValueError("Task exceeds input limit")
+        return runtime.fallback(prompt, args.project.absolute() if args.project else Path.cwd(), args.agent, Path.home())
     if args.command == "telemetry":
         db = database_path(args.db)
         if args.action == "adaptive":
@@ -365,6 +398,13 @@ def run(args):
             result = project_status(project, catalog)
             home = Path.home()
             result["runtime"] = runtime_config.status(home)
+            result["global_instructions"] = {}
+            for agent in AGENTS:
+                try:
+                    plan = instructions.configure(home, agent, True)
+                    result["global_instructions"][agent] = "installed" if plan["action"] == "unchanged" else "absent"
+                except (OSError, ValueError):
+                    result["global_instructions"][agent] = "conflict"
             if project is not None:
                 result["runtime_project_enabled"] = runtime_config.project_enabled(home, project)
             result["features"] = feature_states(home, project, result)
@@ -399,8 +439,8 @@ def run(args):
             except ValueError as exc:
                 executables[agent], sources[agent] = None, str(exc)
         return {"python": sys.version.split()[0], "sqlite": sqlite3.sqlite_version,
-                "uv": shutil.which("uv"), "rtk": shutil.which("rtk"),
-                "git": shutil.which("git"), "node": shutil.which("node"),
+                "uv": find_executable("uv"), "rtk": find_executable("rtk"),
+                "git": find_executable("git"), "node": find_executable("node"),
                 **executables, "executable_sources": sources,
                 "catalog_entries": len(catalog.entries), "catalog_issues": catalog.audit(),
                 "runtime": runtime_config.status(Path.home())}
@@ -461,6 +501,7 @@ def show_status(result: dict) -> None:
         hook_state = result["runtime"][agent]
         print(f"  AUTO hooks: {'configured' if hook_state['configured'] else 'not configured'} "
               f"({hook_state['execution']})")
+        print(f"  Global workflow instructions: {result['global_instructions'][agent]}")
         features = result["features"][agent]
         amr = features["amr"]
         print(f"  AMR: {amr['effective_mode'] or 'unavailable'} ({amr['source'] or 'unknown source'})"
@@ -506,8 +547,19 @@ def _show_insights(report: dict) -> None:
     for agent, data in report["clients"].items():
         auto, amr, context, usage = (data[key] for key in ("auto", "amr", "context", "usage"))
         print(f"\nInsights | {agent}")
+        for item in data.get("efficiency") or ():
+            print(f"  Guidance {item['mechanism']} {item['reason']}: {item['emissions']} emissions, "
+                  f"{item['bytes']} bytes, {item['chars']} chars, {item['estimated_tokens']} estimated tokens, "
+                  f"{item['elapsed_us']} us total before recording, {item['deduplicated']} duplicate warnings removed")
+        if data["activation"] is not None:
+            for event in data["activation"]:
+                print(f"  Activation {event['mechanism']} {event['kind']} "
+                      f"({'correlated' if event['correlated'] else 'uncorrelated'}): {event['count']}")
         if not (auto["turns"] or amr["decisions"] or amr["children_invoked"] or amr["children_stopped"]
                 or usage["observed_sessions"]):
+            if data["activation"]:
+                print("  No correlated routing or execution evidence.")
+                continue
             print("  No matching evidence.")
             continue
         print(f"  AUTO: {auto['turns']} routed turns, {auto['composed_turns']} with multiple skills; "

@@ -34,7 +34,7 @@ manage Python for you. Setup does not install either client.
 1. Install the published wheel from [GitHub Releases](https://github.com/corefoundry-labs/agentfoundry/releases).
 
    ```sh
-   uv tool install --managed-python --python 3.12.10 https://github.com/corefoundry-labs/agentfoundry/releases/download/v1.2.1/agentfoundry-1.2.1-py3-none-any.whl
+   uv tool install --managed-python --python 3.12.10 https://github.com/corefoundry-labs/agentfoundry/releases/download/v1.6.0/agentfoundry-1.6.0-py3-none-any.whl
    ```
 
 2. Run `agentfoundry setup`. Select from detected clients, optionally enable
@@ -168,6 +168,14 @@ agentfoundry disable --apply --yes
 uv tool uninstall agentfoundry
 ```
 
+`disable` also removes the unchanged managed global workflow blocks while preserving
+surrounding user instructions. If a block was edited, resolve the reported conflict
+before removing the executable. Setup reinstalls the blocks for selected clients.
+When native AUTO guidance is absent, the blocks instruct the client to pass the task
+on standard input to `agentfoundry workflow --agent codex` (or `claude`); project
+opt-outs and AMR mode remain in effect. Instruction following is not observable proof
+of compliance. Aggregate activation counts do not identify or correlate sessions.
+
 To remove globally installed skills as well, before uninstalling the executable
 use `agentfoundry skills uninstall SKILL_ID --agent CLIENT --global --dry-run`
 and then repeat with `--apply --yes` for the owned skills you want quarantined.
@@ -209,3 +217,10 @@ use a fresh isolated database to exclude values collected by older versions.
 See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and
 [CHANGELOG.md](CHANGELOG.md). First-party code is under [Apache-2.0](LICENSE).
 Bundled third-party skills retain their [original licenses](THIRD_PARTY_NOTICES).
+
+### Task ledger
+
+With AUTO enabled, hooks group turns by a ticket key at the start of a prompt (for
+example `ABC-12 fix the parser`). Inspect them with `agentfoundry task list`,
+`task show ABC-12`, `task coverage` and `task export`. Tasks stay open until you
+accept them. Records with partial usage are excluded from `task export --backtest`.

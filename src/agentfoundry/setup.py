@@ -3,7 +3,7 @@ import sqlite3
 import sys
 from pathlib import Path
 
-from . import adaptive, native, runtime_config
+from . import adaptive, instructions, native, runtime_config
 from .adapters import AGENTS
 from .guardian import Guardian
 from .project import selected
@@ -58,6 +58,7 @@ def run(args):
             skills = guardian.sync(selected(catalog, agent), apply=False, reuse_existing=True)
             hooks = runtime_config.configure(home, (agent,), True, launcher, apply=False,
                                              adaptive_events=mode == "NATIVE")["hooks"][0]
+            instruction = instructions.configure(home, agent, True)
             if mode != state["mode"] or state["pending_mode"] is not None:
                 adaptive.configure(home, None, agent, mode, apply=False)
             else:
@@ -66,6 +67,7 @@ def run(args):
             raise ValueError(f"{NAMES[agent]} preflight: {exc}") from exc
 
         print(f"{NAMES[agent]}: AUTO {hooks['action']} ({hooks['path']}), AMR {state['mode']} -> {mode}")
+        print(f"  instructions {instruction['action']}: {instruction['path']}")
         for skill in skills:
             print(f"  {skill['action']}: {skill['target']}")
 
@@ -84,6 +86,8 @@ def run(args):
             step = "AUTO"
             runtime_config.configure(home, (agent,), True, launcher, apply=True,
                                      adaptive_events=mode == "NATIVE")
+            step = "instructions"
+            instructions.configure(home, agent, True, apply=True)
             step = "AMR"
             state = states[agent]
             if mode != state["mode"] or state["pending_mode"] is not None:
