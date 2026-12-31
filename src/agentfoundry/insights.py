@@ -8,9 +8,9 @@ from pathlib import Path
 from . import runtime, telemetry
 from .adapters import AGENTS
 
-CONTEXT_COUNTS = re.compile(r" Context recommendation \((focused|expanded)\): ([0-8]) paths, "
-                            r"([0-8]) changed; actual context not observed\.")
-KNOWLEDGE_COUNTS = re.compile(r" Knowledge references: ([0-3]) suggested, ([0-3]) cache hits, ([0-8]) obsolete excluded\.")
+CONTEXT_COUNTS = re.compile(r" (?:Context recommendation \()?(focused|expanded)\)?: ([0-8]) paths, "
+                            r"([0-8]) changed(?:; actual context not observed)?\.")
+KNOWLEDGE_COUNTS = re.compile(r" (?:Knowledge references|Refs): ([0-3]) suggested, ([0-3]) cache hits, ([0-8]) obsolete excluded\.")
 LIMITATIONS = [
     "Recommendations are not executions. Skill observations are sampled Claude session evidence, not per-turn counts.",
     "AMR child observations are separate from parent-session models; a stop is not a verified task result.",
@@ -51,6 +51,8 @@ def _client():
                     children_with_tokens=0, child_tokens=None, children_with_duration=0, child_duration_ms=None),
         "context": dict(recommendations=Counter(), paths=0, changed_paths=0, actual_context=None),
         "knowledge": dict(references_suggested=0, metadata_cache_hits=0, obsolete_excluded=0, verified_reuse=None),
+        "activation": None,
+        "efficiency": None,
         "usage": dict(observed_sessions=0, models_observed=Counter(), sessions_with_token_fields=0,
                       sessions_with_duration=0, sessions_without_start=0),
         "projects": defaultdict(Counter),
@@ -82,6 +84,24 @@ def report(db: Path, *, agent=None, session=None, project=None, model=None) -> d
 
 def _read(conn, clients, filters):
     tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    # These aggregate counters deliberately contain no session, project or model identifiers.
+    if "efficiency_v1" in tables and not any(filters[key] is not None for key in ("session", "project", "model")):
+        for row in conn.execute("SELECT agent, mechanism, reason, emissions, bytes, chars, elapsed_us, "
+                                "deduplicated FROM efficiency_v1 ORDER BY agent, mechanism, reason"):
+            if (row["agent"] in clients and row["mechanism"] in ("native", "fallback")
+                    and row["reason"] in ("first", "changed", "project_changed", "repeat_unconfirmed",
+                                          "storage_error", "missing_ids", "fallback", "unknown")
+                    and all(type(n) is int and n >= 0 for n in tuple(row)[3:])):
+                client = clients[row["agent"]]
+                if client["efficiency"] is None:
+                    client["efficiency"] = []
+                client["efficiency"].append({**dict(row), "estimated_tokens": (row["chars"] + 3) // 4})
+    if "activation_counts" in tables and not any(filters[key] is not None for key in ("session", "project", "model")):
+        for client in clients.values():
+            client["activation"] = []
+        for row in conn.execute("SELECT agent, mechanism, kind, correlated, count FROM activation_counts"):
+            if row["agent"] in clients:
+                clients[row["agent"]]["activation"].append(dict(row))
     scope, args = runtime.metric_scope(conn, tables=tables, **filters)
     scope = f"({scope}) AND t.agent IN (?, ?)"
     args = [*args, *AGENTS]

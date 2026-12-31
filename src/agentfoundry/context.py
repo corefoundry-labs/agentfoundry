@@ -178,3 +178,13 @@ def recommend(prompt: str, root: Path, cwd: Path, classification: dict, *, cache
     if references is not None:
         plan["knowledge"] = references
     return plan
+
+
+def check_scope(plan: dict, level: str) -> str:
+    """Order checks only. Suggested paths never bound coverage or waive a check."""
+    prefix = " Use context-engineering within scope/permissions. Verify refs before reuse."
+    if level in {"L3", "L4"} or plan["scope"] == "expanded":
+        return prefix + " Trace affected dependencies. Expand as needed."
+    if plan["changed"] > 1:
+        return prefix + " Check interactions first. Expand as needed."
+    return prefix + " Start focused. Expand as needed."

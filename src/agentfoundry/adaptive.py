@@ -372,6 +372,9 @@ def recommend(home: Path, project: Path, agent: str, classification: dict, route
         role, reason = "architect", "complex_reasoning"
     elif task == "review" and risk == "low":
         role, reason = "reviewer", "bounded_review"
+    elif operation == "implementation slice" and classification.get("single_file"):
+        # One bounded deliverable gives a second writer no independent scope.
+        tier, reason = "STANDARD", "single_file_direct"
     elif operation in ("bounded work", "implementation slice"):
         role, reason = ("worker" if operation == "bounded work" else "builder"), "independent_work"
     elif task in {"code", "bug", "design", "simplify"}:
@@ -402,15 +405,15 @@ def context(plan: dict | None) -> str | None:
     if plan is None or plan["mode"] != "NATIVE":
         return None
     if plan["action"] == "local":
-        return "Adaptive model routing recommends the existing deterministic local tools for this operation."
+        return "Adaptive model routing: prefer existing deterministic local tools."
     if plan["action"] != "delegate":
         if plan["model"] and plan["reason"] != "native_unavailable":
-            return (f"Adaptive model routing suggests direct execution. If selecting a model for this "
-                    f"{plan['provider']} task, consider {plan['model']} if available.")
+            return (f"Adaptive model routing: prefer direct. Optional if available: {plan['model']}"
+                    + (f" ({plan['effort']} effort)." if plan["effort"] else "."))
         return None
     role = plan["role"]
     permission = (" Ensure the parent is in a read-only sandbox and inherited MCP tools cannot write. "
                   "Otherwise continue directly.") if plan["provider"] == "codex" and role in READ_ONLY else ""
-    return (f"Adaptive model routing suggests at most one native {plan['provider']} delegation to {PREFIX}{role} "
-            f"with configured model {plan['model']}. Continue directly if unavailable or unnecessary. "
+    return (f"Adaptive model routing: consider at most one native {plan['provider']} delegation to {PREFIX}{role} "
+            f"({plan['model']} configured). If unavailable or unnecessary, proceed directly. "
             f"Keep verification {plan['verification']}. Do not delegate again from the child.{permission} Brief: {HANDOFF}")

@@ -8,7 +8,7 @@ from agentfoundry import cli, native
 
 def test_codex_resolver_uses_verified_extension_when_path_is_missing(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
-    monkeypatch.setattr(native.shutil, "which", lambda _: None)
+    monkeypatch.setattr(native, "find_executable", lambda _: None)
     monkeypatch.delenv("AGENTFOUNDRY_CODEX_EXECUTABLE", raising=False)
     monkeypatch.setattr(native.platform, "machine", lambda: "AMD64")
     monkeypatch.setattr(native.platform, "system", lambda: "Windows")
@@ -23,7 +23,7 @@ def test_codex_resolver_uses_verified_extension_when_path_is_missing(tmp_path, m
         }))
     executable, source = native.resolve_executable("codex")
     assert "1.10.0" in executable and source == "vscode"
-    monkeypatch.setattr(native.shutil, "which", lambda _: "path-codex")
+    monkeypatch.setattr(native, "find_executable", lambda _: "path-codex")
     assert native.resolve_executable("codex") == ("path-codex", "PATH")
     monkeypatch.setenv("AGENTFOUNDRY_CODEX_EXECUTABLE", executable)
     assert native.resolve_executable("codex") == (executable, "explicit")

@@ -3,7 +3,6 @@ import json
 import os
 import platform
 import re
-import shutil
 import subprocess
 import tempfile
 import threading
@@ -12,7 +11,7 @@ from pathlib import Path
 from queue import Empty, Queue
 
 from .adapters import skills_dir
-from .filesystem import read_regular, safe_path
+from .filesystem import find_executable, read_regular, safe_path
 
 BOOT_ENV = {
     "path", "pathext", "systemroot", "windir", "comspec", "temp", "tmp", "appdata", "localappdata",
@@ -39,7 +38,7 @@ def resolve_executable(agent: str) -> tuple[str | None, str | None]:
         if platform.system() == "Windows" and path.suffix.lower() != ".exe":
             raise ValueError(f"{key} must name a native .exe on Windows")
         return str(path), "explicit"
-    if executable := shutil.which(agent):
+    if executable := find_executable(agent):
         return executable, "PATH"
     if agent == "claude":
         path = Path.home() / ".local" / "bin" / ("claude.exe" if platform.system() == "Windows" else "claude")
@@ -177,6 +176,10 @@ def probe(root: Path, agent: str, expected: set[str], *,
         return {"surface": surface, "state": "blocked",
                 "reason": f"{agent} not found. Set AGENTFOUNDRY_{agent.upper()}_EXECUTABLE to its absolute path."}
     env = {name: value for name, value in os.environ.items() if name.lower() in BOOT_ENV}
+    # The client starts inside the project. Keep it and its shims from running programs found there.
+    env = {name: os.pathsep.join(filter(os.path.isabs, value.split(os.pathsep))) if name.lower() == "path" else value
+           for name, value in env.items()}
+    env["NoDefaultCurrentDirectoryInExePath"] = "1"
     inherited = inherited or {}
     try:
         with tempfile.TemporaryDirectory(prefix="agentfoundry-native-") as directory:

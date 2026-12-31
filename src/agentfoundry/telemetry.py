@@ -302,7 +302,7 @@ def save_run(conn, agent: str, alias: str, obs: Run, salt: bytes) -> bool:
     )
     for cwd in obs.projects:
         conn.execute("INSERT OR IGNORE INTO run_projects VALUES (?, ?, ?)",
-                     (agent, alias, project_id(Path(cwd), salt)))
+                     (agent, alias, project_id(Path(cwd), salt, conn=conn)))
     return True
 
 
@@ -340,6 +340,9 @@ def collect_incremental(conn, agent: str, path: Path, session: str, project_alia
               found_calls=state.get("found_calls", False))
     if len(details) + len(duration) + len(calls) > 30000:
         return
+    skill_events = {}
+    invocations = {name: count for name, count in mapping(state.get("skill_calls")).items()
+                   if name in approved and type(count) is int and count > 0}
     observed = set(state.get("observed", ())) & approved
     active = state.get("matched", False)
     dropping = state.get("dropping", False)
@@ -388,6 +391,8 @@ def collect_incremental(conn, agent: str, path: Path, session: str, project_alia
                             skill = mapping(part.get("input")).get("skill")
                             if isinstance(skill, str) and skill in approved:
                                 observed.add(skill)
+                                if call := stable_id(part.get("id")):
+                                    skill_events.setdefault(call, skill)
         new_offset = stream.tell()
     if not state and not active and not (run.models or run.details or run.totals or run.calls):
         return
@@ -405,11 +410,15 @@ def collect_incremental(conn, agent: str, path: Path, session: str, project_alia
     run.details = details
     duration.update((redact_key(key), value) for key, value in run.duration.items())
     run.duration = duration
+    for call, skill in skill_events.items():
+        if redact_key(call) not in calls:
+            invocations[skill] = invocations.get(skill, 0) + 1
     run.calls = calls | {redact_key(key) for key in run.calls}
     if save_run(conn, agent, alias, run, salt):
         conn.execute("INSERT OR IGNORE INTO run_projects VALUES (?, ?, ?)", (agent, alias, project_alias))
     data = dict(models=sorted(run.models), totals=run.totals, details=run.details, duration=run.duration,
                 calls=sorted(run.calls), found_calls=run.found_calls, observed=sorted(observed),
+                skill_calls=invocations,
                 matched=active if agent == "codex" else False, dropping=dropping)
     conn.execute("INSERT OR REPLACE INTO runtime_checkpoints VALUES (?, ?, ?, ?, ?)",
                  (agent, alias, identity, new_offset, json.dumps(data, separators=(",", ":"))))
@@ -428,11 +437,35 @@ def _has_runs(conn) -> bool:
     return bool(conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='runs'").fetchone())
 
 
-def project_id(path: Path, salt: bytes, *, resolve: bool = True) -> str:
+def project_id(path: Path, salt: bytes, *, resolve: bool = True, conn=None) -> str:
+    """Keep v1 hashes. Never treat an enclosing user profile as a temporary project's root."""
+    from .auto import _manifests
     path = Path(os.path.abspath(path))
-    root = (find_project(path) or path) if resolve else path
-    normalized = os.path.normcase(str(root))
-    return hmac.new(salt, ("project\0" + normalized).encode(), hashlib.sha256).hexdigest()
+    def fingerprint(folder):
+        normalized = os.path.normcase(str(folder))
+        return hmac.new(salt, ("project\0" + normalized).encode(), hashlib.sha256).hexdigest()
+
+    if not resolve:
+        return fingerprint(path)
+    boundaries = {Path.home(), *(Path(os.path.abspath(os.environ[k])) for k in
+                    ("TMP", "TEMP", "TMPDIR") if os.environ.get(k))}
+    if os.name == "nt":
+        boundaries.update(x for x in path.parents if x.parent.name.casefold() == "users")
+    known = conn is not None and conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='task_v1'").fetchone()
+    previous = manifest = None
+    for folder in (path, *path.parents):
+        if folder in boundaries or folder == folder.parent:
+            break
+        if (folder/".git").exists() or (folder/".agentfoundry/project.json").is_file() or any(
+                (folder/d/".agentfoundry/project").is_dir() for d in (".agents", ".claude")):
+            return fingerprint(folder)
+        if known and previous is None and conn.execute(
+                "SELECT 1 FROM task_v1 WHERE project=? LIMIT 1", (fingerprint(folder),)).fetchone():
+            previous = folder
+        if _manifests(folder):
+            manifest = folder
+    return fingerprint(previous or manifest or path)
 
 
 def summary(path: Path, *, by: str = "agent-model", agent: str | None = None,
@@ -460,7 +493,7 @@ def summary(path: Path, *, by: str = "agent-model", agent: str | None = None,
                 return []
             filters.append("EXISTS (SELECT 1 FROM run_projects p WHERE p.agent = runs.agent "
                            "AND p.run_id = runs.run_id AND p.project_id = ?)")
-            parameters.append(project_id(project, secret[0]))
+            parameters.append(project_id(project, secret[0], conn=conn))
         where = " WHERE " + " AND ".join(filters) if filters else ""
         if by == "session":
             query = f"SELECT {dimensions}, {COLUMNS}, {TOTAL_INPUT} AS total_input_tokens FROM runs{where}"

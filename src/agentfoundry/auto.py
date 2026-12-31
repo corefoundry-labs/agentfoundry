@@ -231,6 +231,13 @@ def classify(prompt: str, *, adaptive_operations: bool = False) -> dict:
             r"|accessibility|accesibilidad|a11y|videos?|footage|motion graphics|animations?|animacion|films?|cinematografia"
             r"|docs?|documentation|documentacion|readme|runbooks?|risk|riesgos?"
         ))
+    # Only accept an explicit scope constraint, never a filename or a single-file format.
+    if result.get("engineering_efficiency") and intent == "feature development" and complexity != "high":
+        if re.search(r"\b(?:in one file only|in a single file only|solo en un archivo|en un solo archivo)"
+                     r"[.!\s]*$", text) and not re.search(
+            r"\b(?:not|no|never|avoid|without|sin|evita|other files|otros archivos|varios|several|files)\b", text
+        ):
+            result["single_file"] = True
     focus = None
     if task in {"code", "audit", "review", "general"} and has(
         r"insecure defaults?|unsafe defaults?|valores? (?:por defecto |predeterminados? )inseguros?"

@@ -91,7 +91,7 @@ def route(task: str, complexity: str, risk: str, agent: str, *, trivial: bool = 
           registry: Registry | None = None, design_system: str | None = None,
           preference: str | None = None, load_registry: Callable[[], Registry] | None = None,
           engineering_efficiency: bool = False, intent: str | None = None,
-          focus: str | None = None) -> dict:
+          focus: str | None = None, single_file: bool = False) -> dict:
     if task not in TASKS or complexity not in LEVELS or risk not in LEVELS or agent not in AGENTS:
         raise ValueError("Invalid routing inputs")
     if design_system not in {None, "corefoundry"}:
@@ -151,8 +151,17 @@ def route(task: str, complexity: str, risk: str, agent: str, *, trivial: bool = 
             return registry
         return (load_registry or Registry)()
 
-    skills, discarded, warnings = _resolve_skills(selected, agent, requested, catalog)
     skipped = []
+    redundant = []
+    # The optional slicing guide targets multi-file work. Keep dependency resolution authoritative.
+    if single_file and complexity != "high" and "incremental-implementation" in selected and not focus:
+        selected.remove("incremental-implementation")
+        redundant.append("incremental-implementation")
+    skills, discarded, warnings = _resolve_skills(selected, agent, requested, catalog)
+    for identifier in redundant:
+        if identifier not in skills and identifier not in discarded:
+            skipped.append({"id": identifier, "redundant": True,
+                            "reason": "Multi-file guidance outside single-file scope"})
     if skip_efficiency and EFFICIENCY_SKILL not in skills and EFFICIENCY_SKILL not in discarded:
         skipped.append({"id": EFFICIENCY_SKILL, "reason": "Optional skill requires high complexity"})
 
