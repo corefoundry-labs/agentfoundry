@@ -1,6 +1,5 @@
 """Release invariants: one version, and no executable taken from the current directory."""
 import os
-import sys
 import threading
 import tomllib
 from pathlib import Path
@@ -58,7 +57,10 @@ def test_client_probe_cannot_run_project_programs(tmp_path, monkeypatch):
         seen.update(kwargs)
         raise OSError("stop before launch")
 
-    monkeypatch.setenv("AGENTFOUNDRY_CODEX_EXECUTABLE", sys.executable)
+    # A regular file: a virtualenv python is a symlink on Linux, which safe_path refuses.
+    executable = tmp_path / "codex.exe"
+    executable.write_bytes(b"never launched")
+    monkeypatch.setenv("AGENTFOUNDRY_CODEX_EXECUTABLE", str(executable))
     monkeypatch.setenv("PATH", os.pathsep.join([".", "bin", str(tmp_path)]))
     monkeypatch.setattr(clients.subprocess, "Popen", capture)
     assert clients.probe(tmp_path, "codex", set())["state"] == "blocked"
